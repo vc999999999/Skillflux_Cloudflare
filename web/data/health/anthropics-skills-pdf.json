@@ -3,8 +3,8 @@
   "skillId": "anthropics-skills-pdf",
   "commitSha": "ca45fc496a3436251f191354091d557da31c15b5",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "6e1ee3c8338c9e25f4bc3bc418c234df183389219c3a21190cdb67aaf8d3d919",
+  "changedAt": "2026-11-09",
+  "resultHash": "ffe6fa578739193df2242b0c9d0ece1ca2149c4663bc28ef7133a0d6fe2f48c8",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 264,
-      "detail": "last changed 264 days before the check"
+      "value": 275,
+      "detail": "last changed 275 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 1,
+      "detail": "1 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,14 +141,15 @@
     "totalBytes": 58692,
     "scriptCount": 8,
     "lastCommitAt": "2026-02-06T21:19:32Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 1
   },
   "repo": {
-    "stars": 184681,
+    "stars": 190487,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-09"
   },
   "flags": [
-    "executes-code"
+    "executes-code",
+    "upstream-changed"
   ]
 }
