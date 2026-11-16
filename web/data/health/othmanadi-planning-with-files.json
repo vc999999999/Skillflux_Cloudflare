@@ -3,8 +3,8 @@
   "skillId": "othmanadi-planning-with-files",
   "commitSha": "5d29800bf8b919ca9a88ee7885b90050b5cb64ed",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "b482dc45813e5179e490d96f0ed6e55a17a30025525cd20ff930a6aca2d50734",
+  "changedAt": "2026-11-16",
+  "resultHash": "abb0e08aba7e6e86381d7fc6c5cdab8f33bc561b90ba3c3751dccee0ba9ad2cf",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 0,
-      "detail": "last changed 0 days before the check"
+      "value": 18,
+      "detail": "last changed 18 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 49,
+      "detail": "49 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,15 +141,16 @@
     "totalBytes": 470223,
     "scriptCount": 22,
     "lastCommitAt": "2026-10-28T17:19:23Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 49
   },
   "repo": {
-    "stars": 27750,
+    "stars": 28091,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-16"
   },
   "flags": [
     "destructive-commands",
-    "executes-code"
+    "executes-code",
+    "upstream-changed"
   ]
 }

@@ -3,8 +3,8 @@
   "skillId": "android-skills-wear-compose-m3",
   "commitSha": "6daa53ef27fa2aa87827d183a85c06cedceca833",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "420c901bf5a53104163fca4b0811d92fdf6d26732ff05704b6f3d8d115935a89",
+  "changedAt": "2026-11-16",
+  "resultHash": "c7d9ea4ce71a3bffea7bbd3a86f03bde6eab0e2ed21d14085abad2df15954d54",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": -1,
-      "detail": "last changed -1 days before the check"
+      "value": 17,
+      "detail": "last changed 17 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 7,
+      "detail": "7 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 463652,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-29T10:10:10Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 7
   },
   "repo": {
-    "stars": 10017,
+    "stars": 10584,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-16"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }

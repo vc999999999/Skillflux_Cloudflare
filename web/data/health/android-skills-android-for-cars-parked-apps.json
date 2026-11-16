@@ -3,8 +3,8 @@
   "skillId": "android-skills-android-for-cars-parked-apps",
   "commitSha": "6daa53ef27fa2aa87827d183a85c06cedceca833",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "969dc233bf0747c0c662b1e0c5f1028bbb4eefc9f5625259858d8bde865f63ef",
+  "changedAt": "2026-11-16",
+  "resultHash": "953cd103e360b9b30fe9167cba7387eff3581fc97dbac8c942a7290a6d1c81f0",
   "checks": [
     {
       "id": "skillmd.present",
@@ -117,20 +117,20 @@
     {
       "id": "license.detected",
       "status": "pass",
-      "value": "Complete terms in LICENSE.txt",
+      "value": "Apache-2.0",
       "detail": "declared in frontmatter"
     },
     {
       "id": "repo.activity",
-      "status": "info",
-      "value": null,
-      "detail": "last change unknown"
+      "status": "pass",
+      "value": 32,
+      "detail": "last changed 32 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": null,
-      "detail": "unknown"
+      "value": 7,
+      "detail": "7 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -140,13 +140,15 @@
     "fileCount": 2,
     "totalBytes": 73283,
     "scriptCount": 0,
-    "lastCommitAt": null,
-    "commitsSincePin": null
+    "lastCommitAt": "2026-10-14T11:22:56Z",
+    "commitsSincePin": 7
   },
   "repo": {
-    "stars": 10016,
+    "stars": 10584,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-16"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }

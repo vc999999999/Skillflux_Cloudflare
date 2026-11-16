@@ -3,8 +3,8 @@
   "skillId": "android-skills-camerax",
   "commitSha": "6daa53ef27fa2aa87827d183a85c06cedceca833",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "2e10a53ab04a0dc26cc711759177c7fd41714338c230d6b62c0d1b4e4261c5a7",
+  "changedAt": "2026-11-16",
+  "resultHash": "f30c54353b0cb40641180d409f1e638743e47be2ef6f5f145393f4e7b5b964f1",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 14,
-      "detail": "last changed 14 days before the check"
+      "value": 32,
+      "detail": "last changed 32 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 7,
+      "detail": "7 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 45147,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-14T11:22:56Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 7
   },
   "repo": {
-    "stars": 10017,
+    "stars": 10584,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-16"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }

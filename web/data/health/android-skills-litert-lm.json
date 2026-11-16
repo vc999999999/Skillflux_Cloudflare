@@ -3,8 +3,8 @@
   "skillId": "android-skills-litert-lm",
   "commitSha": "6daa53ef27fa2aa87827d183a85c06cedceca833",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "1bcb542ab90661ed3912629d0765b5079befc7c0955817e18e7a8a9cb5d8e79d",
+  "changedAt": "2026-11-16",
+  "resultHash": "4bb9efb885b9c1f83a027ce9ed0b7c375f47cfefe417104054b2400a9902aa6d",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 7,
-      "detail": "last changed 7 days before the check"
+      "value": 25,
+      "detail": "last changed 25 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 7,
+      "detail": "7 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 57854,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-21T08:02:24Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 7
   },
   "repo": {
-    "stars": 10017,
+    "stars": 10584,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-16"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }
