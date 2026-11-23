@@ -3,8 +3,8 @@
   "skillId": "expo-skills-expo-design-system",
   "commitSha": "05754e71d02abe0d2d7a2fb5259ccac41f5ea59c",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "10078fcc10a349f41870f2d661e1570f3706ecbe0411c7d02bee6dfe04be9159",
+  "changedAt": "2026-11-23",
+  "resultHash": "61fc12f790fc20b13cc130afbfb7e50a2972eff33e247896fd3617d0906c0f18",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 0,
-      "detail": "last changed 0 days before the check"
+      "value": 25,
+      "detail": "last changed 25 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 13,
+      "detail": "13 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 36898,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-28T20:07:35Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 13
   },
   "repo": {
-    "stars": 3744,
+    "stars": 4224,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-23"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }

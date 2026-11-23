@@ -3,8 +3,8 @@
   "skillId": "expo-skills-eas-workflows",
   "commitSha": "05754e71d02abe0d2d7a2fb5259ccac41f5ea59c",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "cf0ae1bb1236e2f9ba6c791fb59797db87fe8a324bdf727b7c01ccf9f597a932",
+  "changedAt": "2026-11-23",
+  "resultHash": "4f2b17f2662044c6cda897549e07f6e8099036bea3fdb026bdda0d1864029c16",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 0,
-      "detail": "last changed 0 days before the check"
+      "value": 25,
+      "detail": "last changed 25 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 13,
+      "detail": "13 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,14 +141,15 @@
     "totalBytes": 8252,
     "scriptCount": 1,
     "lastCommitAt": "2026-10-28T20:07:35Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 13
   },
   "repo": {
-    "stars": 3744,
+    "stars": 4224,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-23"
   },
   "flags": [
-    "executes-code"
+    "executes-code",
+    "upstream-changed"
   ]
 }
