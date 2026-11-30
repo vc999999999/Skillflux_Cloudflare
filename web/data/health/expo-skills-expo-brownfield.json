@@ -3,8 +3,8 @@
   "skillId": "expo-skills-expo-brownfield",
   "commitSha": "05754e71d02abe0d2d7a2fb5259ccac41f5ea59c",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "f971b1764782e7ffb60f50ebdd55381afc17b2bab14c30c25b1ffe646d4f0ea1",
+  "changedAt": "2026-11-30",
+  "resultHash": "1681c14f6eafd8ec3b585bde7eab101c9013548c1dcbcba2a0b30cd55a01a520",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 6,
-      "detail": "last changed 6 days before the check"
+      "value": 38,
+      "detail": "last changed 38 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 22,
+      "detail": "22 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 81071,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-22T11:50:42Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 22
   },
   "repo": {
-    "stars": 3744,
+    "stars": 4262,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-11-30"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }
