@@ -18,6 +18,9 @@
     "test": "npm test --workspace @skillflux/bench && npm test --workspace @skillflux/web",
     "typecheck": "npm run typecheck --workspace @skillflux/bench && npm run typecheck --workspace @skillflux/web",
     "validate": "npm run validate --workspace @skillflux/web",
+    "release:validate": "npm run release:validate --workspace @skillflux/web --",
+    "release:scan": "npm run release:scan --workspace @skillflux/web --",
+    "release:import": "npm run release:import --workspace @skillflux/web --",
     "deploy": "npm run deploy --workspace @skillflux/web",
     "bench": "npm run bench --workspace @skillflux/bench --",
     "health": "npm run health --workspace @skillflux/bench --"

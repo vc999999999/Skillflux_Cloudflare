@@ -7,9 +7,10 @@ type Props = { lang?: Language };
 const { lang = DEFAULT_LANGUAGE } = Astro.props;
 const zh = lang === "zh";
 const groups = [
-  { title: zh ? "查找" : "Find", links: [
+  { title: zh ? "探索与查找" : "Explore & Find", links: [
+    { href: "/explorer/", label: zh ? "运行探索" : "Run explorer" },
     { href: "/skills/", label: zh ? "按任务找 Skill" : "Skills by task" },
-    { href: "/directory/", label: zh ? "来源黄页" : "Source directory" },
+    { href: "/directory/", label: zh ? "来源目录" : "Source directory" },
     { href: "/best/", label: zh ? "来源盘点" : "Source roundups" },
     { href: "/compare/", label: zh ? "来源对比" : "Compare sources" },
     { href: "/agents/claude/", label: "Claude" },
@@ -24,10 +25,12 @@ const groups = [
     { href: "/about/", label: zh ? "关于 SkillFlux" : "About SkillFlux" }
   ] },
   { title: zh ? "数据与 AI" : "Data & AI", links: [
-    { href: "/data/", label: zh ? "开放数据集" : "Open dataset" },
-    { href: "/methodology/", label: zh ? "方法论" : "Methodology" },
+    { href: "/data/", label: zh ? "开放数据集" : "Open datasets" },
+    { href: "/runs/", label: zh ? "历史批次" : "Benchmark runs" },
+    { href: "/methodology/", label: zh ? "方法说明" : "Methodology" },
     { href: "/benchmarks/", label: zh ? "对照实测" : "Benchmarks" },
     { href: "/for-ai/", label: zh ? "给 AI 的入口" : "For AI agents" },
+    { href: "/data/v1/release.json", label: "v1 Release JSON", raw: true },
     { href: "/AGENTS.md", label: "AGENTS.md", raw: true },
     { href: "/ai/tasks/index.json", label: zh ? "任务索引 JSON" : "Task index JSON", raw: true }
   ] },

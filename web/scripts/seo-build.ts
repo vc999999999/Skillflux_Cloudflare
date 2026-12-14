@@ -1,4 +1,4 @@
-import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeHTML } from 'entities';
@@ -102,9 +102,11 @@ export function inspectHtml(file: string, html: string): BuiltPage {
     if (!language) issues.push('HTML language required');
     if (invalidDate) issues.push('invalid JSON-LD dateModified');
     if (/^\/(?:zh\/)?404(?:\.html|\/|$)/.test(path)) issues.push('error page must be noindex');
-    const detail = /^\/(?:zh\/)?(?:resource|guides|skills|compare|alternatives|best)\/[^/]+\/$/.test(path);
+    const detail = /^\/(?:zh\/)?(?:resource|guides|skills|compare|alternatives|best|traces)\/[^/]+\/$/.test(path)
+      || /^\/(?:zh\/)?datasets\/[^/]+\/[^/]+\/$/.test(path);
     if (detail && !schemas.some(value => schemaHasType(value, 'BreadcrumbList'))) issues.push('detail page requires BreadcrumbList JSON-LD');
     if (/^\/(?:zh\/)?guides\/[^/]+\/$/.test(path) && !schemas.some(value => schemaHasType(value, 'Article'))) issues.push('guide requires Article JSON-LD');
+    if (/^\/(?:zh\/)?traces\/[^/]+\/$/.test(path) && !schemas.some(value => schemaHasType(value, 'TechArticle'))) issues.push('trace page requires TechArticle JSON-LD');
     if (/^\/(?:zh\/)?resource\/[^/]+\/$/.test(path)) {
       for (const section of RESOURCE_SECTIONS) {
         if (!mainElements.some(node => attribute(node, 'data-seo-section') === section && compact(textContent(node)).length >= 5)) issues.push(`resource requires meaningful ${section} section`);
@@ -122,7 +124,7 @@ export function inspectHtml(file: string, html: string): BuiltPage {
       if (!schemas.some(value => schemaHasType(value, 'TechArticle'))) issues.push('skill report requires TechArticle JSON-LD');
       if (!mainElements.some(node => node.name === 'time' && attribute(node, 'datetime'))) issues.push('skill report requires a <time datetime> date');
     }
-    if (/^\/(?:zh\/)?(?:data|runs\/[^/]+)\/$/.test(path) && !schemas.some(value => schemaHasType(value, 'Dataset') && value.license && Array.isArray(value.distribution) && value.distribution.length > 0)) {
+    if (/^\/(?:zh\/)?(?:data|runs\/[^/]+|datasets\/[^/]+\/[^/]+)\/$/.test(path) && !schemas.some(value => schemaHasType(value, 'Dataset') && value.license && Array.isArray(value.distribution) && value.distribution.length > 0)) {
       issues.push('dataset page requires Dataset JSON-LD with license and distribution');
     }
     if (/^\/(?:zh\/)?tag\/[^/]+\/$/.test(path)) {
@@ -190,7 +192,7 @@ function xml(value: string): string { return value.replaceAll('&', '&amp;').repl
 function groupFor(path: string): SitemapGroup {
   const base = path.replace(/^\/zh\//, '/');
   if (base.startsWith('/skills/')) return 'skills';
-  if (/^\/(data|methodology|benchmarks|runs)\//.test(base)) return 'data';
+  if (/^\/(data|methodology|benchmarks|runs|explorer|traces|datasets)\//.test(base)) return 'data';
   if (base.startsWith('/resource/')) return 'resources';
   if (/^\/(compare|alternatives|best)\//.test(base)) return 'comparisons';
   if (/^\/(guides|insights)\/[^/]+\/$/.test(base)) return 'guides';
@@ -251,11 +253,56 @@ export async function runSeoBuild(outDir = join(WEB_ROOT, 'dist'), site = proces
   return { pages: pages.length, indexable: pages.filter(page => page.indexable).length };
 }
 
+export async function collectBudgetReport(outDir: string): Promise<{
+  totalFiles: number;
+  maxFilePath: string;
+  maxFileBytes: number;
+  homeHtmlBytes: number;
+  explorerHtmlBytes: number;
+  v1FilesCount: number;
+  croissantCount: number;
+}> {
+  const files = await listFiles(outDir);
+  let maxFilePath = '';
+  let maxFileBytes = 0;
+  let homeHtmlBytes = 0;
+  let explorerHtmlBytes = 0;
+  let v1FilesCount = 0;
+  let croissantCount = 0;
+
+  for (const file of files) {
+    const info = await stat(join(outDir, file));
+    if (info.size > maxFileBytes) {
+      maxFileBytes = info.size;
+      maxFilePath = file;
+    }
+    if (file === 'index.html') homeHtmlBytes = info.size;
+    if (file === 'explorer/index.html') explorerHtmlBytes = info.size;
+    if (file.startsWith('data/v1/')) v1FilesCount++;
+    if (file.endsWith('/croissant.json')) croissantCount++;
+  }
+
+  return {
+    totalFiles: files.length,
+    maxFilePath,
+    maxFileBytes,
+    homeHtmlBytes,
+    explorerHtmlBytes,
+    v1FilesCount,
+    croissantCount,
+  };
+}
+
 export async function finalizeBuild(outDir: string): Promise<void> {
   const result = await runSeoBuild(outDir);
   const { buildDeployment } = await import('./build-deployment');
   await buildDeployment(outDir);
-  process.stdout.write(`SEO verified ${result.indexable} indexable pages across ${result.pages} HTML files; generated canonical sitemaps and deployment rules.\n`);
+  const budget = await collectBudgetReport(outDir);
+  const fmtKb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+  process.stdout.write(
+    `SEO verified ${result.indexable} indexable pages across ${result.pages} HTML files; generated canonical sitemaps and deployment rules.\n` +
+    `Build budget: ${budget.totalFiles} total files (CF free limit: 20,000) | max file ${budget.maxFilePath} (${fmtKb(budget.maxFileBytes)}, limit 25 MiB) | home=${fmtKb(budget.homeHtmlBytes)} | explorer=${fmtKb(budget.explorerHtmlBytes)} | v1 files=${budget.v1FilesCount} (Croissant=${budget.croissantCount}).\n`
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

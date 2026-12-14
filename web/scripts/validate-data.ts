@@ -37,3 +37,9 @@ console.log(
 
 const audits = validateSourceAudits(readDir("source-audits"), new Set(catalog.sites.map(site => site.slug)));
 console.log(`Validated ${audits.length} source audits (${audits.reduce((sum, audit) => sum + audit.summary.sampled, 0)} sampled entries); every summary matches its items.`);
+
+const { runReleaseValidation } = await import("./validate-release");
+const { bundle, report, stats: releaseStats } = runReleaseValidation();
+console.log(
+  `Validated v1 release "${bundle.manifest.release_id}" (mode=${bundle.manifest.data_mode}): ${releaseStats.publicRuns} traces, ${releaseStats.downloadableDatasets} datasets, ${releaseStats.trainingSamples} samples; ${report.summary.warning_count} quality notice(s).`
+);

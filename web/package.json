@@ -14,6 +14,9 @@
     "typecheck": "astro check && tsc --project tsconfig.worker.json",
     "types:worker": "wrangler types edge/worker-env.d.ts --config wrangler.workers.jsonc",
     "validate": "tsx scripts/validate-data.ts",
+    "release:validate": "tsx scripts/validate-release.ts",
+    "release:scan": "tsx scripts/scan-release.ts",
+    "release:import": "tsx scripts/import-release.ts",
     "deploy": "SITE_URL=https://skillflux.app npm run build && wrangler deploy --config wrangler.workers.jsonc --keep-vars"
   },
   "dependencies": {

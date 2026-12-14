@@ -1,0 +1,2 @@
+{"sample_id":"sample-tu09-001","trace_id":"demo-trace-001","split":"train","task_id":"monthly-sales-rollup"}
+{"sample_id":"sample-tu09-002","trace_id":"demo-trace-002","split":"eval","task_id":"monthly-sales-rollup"}

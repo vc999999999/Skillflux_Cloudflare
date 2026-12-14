@@ -1,0 +1,109 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from './PageHeader.astro';
+import { SITE } from '../config';
+import { absoluteUrl } from '../lib/content';
+import { localizePath, type Language } from '../lib/i18n';
+import { getReleaseBundle } from '../lib/releases';
+import type { DatasetVersion } from '../lib/release-schema';
+
+type Props = { slug: string; versions: DatasetVersion[]; lang: Language };
+const { slug, versions, lang } = Astro.props;
+const zh = lang === 'zh';
+const t = (en: string, cn: string) => zh ? cn : en;
+
+const bundle = getReleaseBundle();
+const latest = versions.find(v => v.status === 'published') ?? versions[0]!;
+const canonicalPath = localizePath(`/datasets/${slug}/`, lang);
+const title = `${zh ? (latest.title_zh ?? latest.title) : latest.title} — ${t('Versions', '版本历史')}`;
+const description = zh ? (latest.description_zh ?? latest.description) : latest.description;
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title,
+    description,
+    url: absoluteUrl(canonicalPath),
+    inLanguage: zh ? 'zh-CN' : 'en',
+    dateModified: latest.published_at,
+    isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.url },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: t('Home', '首页'), item: absoluteUrl(localizePath('/', lang)) },
+      { '@type': 'ListItem', position: 2, name: t('Datasets', '数据集'), item: absoluteUrl(localizePath('/data/', lang)) },
+      { '@type': 'ListItem', position: 3, name: slug, item: absoluteUrl(canonicalPath) },
+    ],
+  },
+];
+---
+<BaseLayout lang={lang} title={title} description={description} canonicalPath={canonicalPath} jsonLd={jsonLd}>
+  <main id="main-content" class="page-shell">
+    <PageHeader
+      title={zh ? (latest.title_zh ?? latest.title) : latest.title}
+      eyebrow={`${t('DATASET', '数据集')} · ${slug}`}
+      lede={description}
+      breadcrumb={[
+        { label: t('Home', '首页'), href: localizePath('/', lang) },
+        { label: t('Datasets', '数据集'), href: localizePath('/data/', lang) },
+        { label: slug },
+      ]}
+    >
+      <p class="page-meta">
+        {t('Latest version:', '最新版本：')} <a href={localizePath(`/datasets/${slug}/${latest.version}/`, lang)}><code>v{latest.version}</code></a> ·
+        {t('Data mode:', '数据模式：')} <code>{bundle.manifest.data_mode}</code> ·
+        {versions.length} {t('version(s)', '个版本')}
+      </p>
+    </PageHeader>
+
+    <section class="prose-block">
+      <h2>{t('Latest release', '当前推荐版本')}</h2>
+      <div class="latest-card">
+        <p><strong>v{latest.version}</strong> ({latest.published_at.slice(0, 10)}) · {latest.sample_count} {t('samples', '条样本')} · {latest.license_name ?? latest.license}</p>
+        <div class="latest-actions">
+          <a class="button primary" href={localizePath(`/datasets/${slug}/${latest.version}/`, lang)}>{t('Open Data Card', '打开 Data Card')}</a>
+          {latest.status !== 'withdrawn' && (
+            <a class="button secondary" href={`/data/v1/datasets/${slug}/${latest.version}/croissant.json`}>Croissant 1.0 JSON-LD</a>
+          )}
+        </div>
+      </div>
+    </section>
+
+    <section class="prose-block">
+      <h2>{t('Version history & changelogs', '全部版本历史与变更说明')}</h2>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('Version', '版本')}</th>
+              <th scope="col">{t('Published', '发布时间')}</th>
+              <th scope="col">{t('Status', '状态')}</th>
+              <th scope="col">{t('Samples', '样本数')}</th>
+              <th scope="col">{t('Changelog', '变更说明')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {versions.map(v => (
+              <tr>
+                <th scope="row"><a href={localizePath(`/datasets/${slug}/${v.version}/`, lang)}><code>v{v.version}</code></a></th>
+                <td><time datetime={v.published_at}>{v.published_at.slice(0, 10)}</time></td>
+                <td><code>{v.status}</code></td>
+                <td>{v.sample_count}</td>
+                <td>{zh ? (v.changelog_zh ?? v.changelog ?? '—') : (v.changelog ?? '—')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</BaseLayout>
+
+<style>
+  .latest-card { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
+  .latest-card p { margin: 0 0 14px; font-size: .92rem; }
+  .latest-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+</style>

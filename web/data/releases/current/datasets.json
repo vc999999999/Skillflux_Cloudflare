@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "datasets": [
+    {
+      "slug": "tool-use-traces",
+      "version": "1.0.0",
+      "title": "Agent Skill Tool-Use & Multi-Turn Execution Traces (Demo)",
+      "title_zh": "Agent Skill 工具调用与多轮执行轨迹数据集（演示）",
+      "purpose": "tool_use",
+      "description": "Demo fixture dataset demonstrating tool invocation, paired with/without skill arms, truncated tool outputs, and parallel call_id alignment.",
+      "description_zh": "演示用夹具数据集，展示工具调用、有/无 Skill 对照、截断输出处理与并行 call_id 对齐。",
+      "published_at": "2026-12-12T08:00:00Z",
+      "status": "published",
+      "changelog": "v1.0.0 adds truncated output annotations, parallel out-of-order call_id pairing, and multi-sample lineage from a single trace.",
+      "changelog_zh": "v1.0.0 新增截断输出标记、乱序并行 call_id 配对及单轨迹衍生多样本血缘。",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "license_name": "CC BY 4.0",
+      "allowed_uses": [
+        {
+          "use": "research",
+          "allowed": true,
+          "note": "Open for academic and reproducible agent evaluation",
+          "note_zh": "允许学术研究与可复现 Agent 评估"
+        },
+        {
+          "use": "evaluation",
+          "allowed": true,
+          "note": "Suitable for deterministic benchmark regression checks",
+          "note_zh": "适用于确定性评测回归"
+        },
+        {
+          "use": "fine_tuning",
+          "allowed": true,
+          "note": "Demo structure only; replace with production release before training",
+          "note_zh": "仅演示结构；正式训练前请替换为生产发布包"
+        },
+        {
+          "use": "pretraining",
+          "allowed": true,
+          "note": "Permitted under CC BY 4.0 with attribution",
+          "note_zh": "署名后允许用于预训练"
+        },
+        {
+          "use": "redistribution",
+          "allowed": true,
+          "note": "Redistribute with sha256 manifest and license",
+          "note_zh": "需保留 sha256 清单与许可说明"
+        }
+      ],
+      "sample_count": 5,
+      "dedup_policy": "Unique by sample_id; source trace_id deduplicated at run-level statistics.",
+      "dedup_policy_zh": "按 sample_id 唯一去重；运行级统计按唯一 trace_id 去重。",
+      "filter_rules": "Includes approved demo fixture traces with deterministic graders or documented partial coverage.",
+      "filter_rules_zh": "收录经审核的演示夹具轨迹，包含确定性评分或已注明部分采集的记录。",
+      "known_biases": [
+        "Demo fixture set (synthetic tasks only); not representative of real-world production pass rates.",
+        "Includes intentionally injected edge cases (truncation, unpaired call_id, HTML log payload)."
+      ],
+      "known_biases_zh": [
+        "演示夹具集（仅合成任务），不代表真实生产环境通过率。",
+        "刻意包含边界用例（工具截断、未配对 call_id、日志中的 HTML 测试文本）。"
+      ],
+      "intended_uses": [
+        "Validating SkillFlux v1 ingestion, Croissant 1.0 export, and sample-to-trace lineage",
+        "Testing DuckDB / HuggingFace datasets / Python JSONL loading pipelines"
+      ],
+      "intended_uses_zh": [
+        "验证 SkillFlux v1 导入、Croissant 1.0 导出与样本-轨迹血缘追溯",
+        "测试 DuckDB / HuggingFace datasets / Python JSONL 加载管线"
+      ],
+      "out_of_scope_uses": [
+        "Do not cite demo pass rates as real Skill benchmark performance",
+        "Do not merge demo fixtures into production SFT checkpoints"
+      ],
+      "out_of_scope_uses_zh": [
+        "禁止将演示通过率引用为真实 Skill 实测成绩",
+        "禁止将演示夹具混入生产微调权重"
+      ],
+      "temporal_coverage": {
+        "start": "2026-12-10T00:00:00Z",
+        "end": "2026-12-12T00:00:00Z"
+      },
+      "files": [
+        {
+          "url": "/data/v1/datasets/tool-use-traces/1.0.0/samples.jsonl",
+          "path": "downloads/tool-use-traces/1.0.0/samples.jsonl",
+          "format": "jsonl",
+          "bytes": 5134,
+          "sha256": "d07c858cf983bb8e01a96a33d0f62122dddee7af2a7090cd7f4186cb4c51d76f",
+          "authorized": true
+        }
+      ]
+    },
+    {
+      "slug": "tool-use-traces",
+      "version": "0.9.0",
+      "title": "Agent Skill Tool-Use Traces (Demo v0.9.0)",
+      "title_zh": "Agent Skill 工具调用轨迹数据集（演示 v0.9.0）",
+      "purpose": "tool_use",
+      "description": "Superseded initial demo release covering paired spreadsheet runs.",
+      "description_zh": "已被 v1.0.0 取代的初始演示版本，包含配对表格运行记录。",
+      "published_at": "2026-12-01T08:00:00Z",
+      "status": "superseded",
+      "changelog": "Initial v0.9.0 demo snapshot; superseded by v1.0.0.",
+      "changelog_zh": "初始 v0.9.0 演示快照；已被 v1.0.0 取代。",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "license_name": "CC BY 4.0",
+      "allowed_uses": [
+        {
+          "use": "research",
+          "allowed": true
+        },
+        {
+          "use": "evaluation",
+          "allowed": true
+        }
+      ],
+      "sample_count": 2,
+      "dedup_policy": "Unique by sample_id.",
+      "dedup_policy_zh": "按 sample_id 去重。",
+      "filter_rules": "Paired spreadsheet tasks only.",
+      "filter_rules_zh": "仅包含配对表格任务。",
+      "known_biases": [
+        "Superseded demo snapshot with 2 samples only."
+      ],
+      "known_biases_zh": [
+        "已被取代的演示快照，仅含 2 条样本。"
+      ],
+      "intended_uses": [
+        "Version history & immutable archive demonstration"
+      ],
+      "intended_uses_zh": [
+        "用于演示版本历史与不可变归档"
+      ],
+      "out_of_scope_uses": [
+        "Production training"
+      ],
+      "out_of_scope_uses_zh": [
+        "生产训练"
+      ],
+      "temporal_coverage": {
+        "start": "2026-12-01T00:00:00Z",
+        "end": "2026-12-01T23:59:59Z"
+      },
+      "files": [
+        {
+          "url": "/data/v1/datasets/tool-use-traces/0.9.0/samples.jsonl",
+          "path": "downloads/tool-use-traces/0.9.0/samples.jsonl",
+          "format": "jsonl",
+          "bytes": 2012,
+          "sha256": "023b0c44b8a6597bf23f9397b6c7caee2e2fa32f3094840010369eb445ec61eb",
+          "authorized": true
+        }
+      ]
+    },
+    {
+      "slug": "error-recovery-traces",
+      "version": "1.0.0",
+      "title": "Error Recovery & Failure Diagnostics Traces (Demo)",
+      "title_zh": "错误恢复与失败诊断轨迹数据集（演示）",
+      "purpose": "error_recovery",
+      "description": "Demo fixture dataset highlighting multi-turn error recovery and summary-only failure records. Shares demo-trace-001 with tool-use-traces to verify cross-dataset trace deduplication.",
+      "description_zh": "演示用错误恢复与失败诊断数据集，包含多轮纠错过程与仅摘要失败记录，并与 tool-use-traces 共享 demo-trace-001 以验证跨数据集去重口径。",
+      "published_at": "2026-12-12T08:00:00Z",
+      "status": "published",
+      "changelog": "Initial v1.0.0 error-recovery demo release.",
+      "changelog_zh": "首个 v1.0.0 错误恢复演示版本。",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "license_name": "CC BY 4.0",
+      "allowed_uses": [
+        {
+          "use": "research",
+          "allowed": true
+        },
+        {
+          "use": "evaluation",
+          "allowed": true
+        },
+        {
+          "use": "fine_tuning",
+          "allowed": true,
+          "note": "Demo structure only",
+          "note_zh": "仅演示结构"
+        }
+      ],
+      "sample_count": 2,
+      "dedup_policy": "Unique by sample_id; shared trace_id demo-trace-001 is never double-counted in global run totals.",
+      "dedup_policy_zh": "按 sample_id 唯一；共享的 demo-trace-001 在全站公开运行计数中绝不重复累加。",
+      "filter_rules": "Traces exhibiting tool error -> recovery or verified grader failure assertions.",
+      "filter_rules_zh": "筛选出现工具报错后纠错恢复或包含确定性失败断言的轨迹。",
+      "known_biases": [
+        "Demo fixture set (2 samples, including 1 summary-only trace without event stream)."
+      ],
+      "known_biases_zh": [
+        "演示夹具集（2 条样本，含 1 条无事件流的摘要轨迹）。"
+      ],
+      "intended_uses": [
+        "Error-recovery trajectory modeling and failure diagnostics UI verification"
+      ],
+      "intended_uses_zh": [
+        "错误恢复轨迹建模与失败诊断界面核验"
+      ],
+      "out_of_scope_uses": [
+        "Production benchmark claims"
+      ],
+      "out_of_scope_uses_zh": [
+        "生产环境实测结论引用"
+      ],
+      "temporal_coverage": {
+        "start": "2026-12-10T00:00:00Z",
+        "end": "2026-12-12T00:00:00Z"
+      },
+      "files": [
+        {
+          "url": "/data/v1/datasets/error-recovery-traces/1.0.0/samples.jsonl",
+          "path": "downloads/error-recovery-traces/1.0.0/samples.jsonl",
+          "format": "jsonl",
+          "bytes": 1963,
+          "sha256": "f881efb7a74bd5150f7b0605720815d2f289bc5bbf19798244ef5bfcdbd6223f",
+          "authorized": true
+        }
+      ]
+    }
+  ]
+}

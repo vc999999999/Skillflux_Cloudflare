@@ -1,0 +1,468 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from './PageHeader.astro';
+import Icon from './Icon.astro';
+import { SITE } from '../config';
+import { absoluteUrl, getSiteBySlug } from '../lib/content';
+import { getSiteCopy, localizePath, type Language } from '../lib/i18n';
+import { getSkillView } from '../lib/skills';
+import { buildTimelinePairs, datasetKey, getDatasetsForTrace, getReleaseBundle, getTraceEvents } from '../lib/releases';
+import type { TraceRecord } from '../lib/release-schema';
+
+type Props = { trace: TraceRecord; lang: Language };
+const { trace, lang } = Astro.props;
+const zh = lang === 'zh';
+const t = (en: string, cn: string) => zh ? cn : en;
+
+const bundle = getReleaseBundle();
+const isDemo = bundle.manifest.data_mode === 'demo';
+const events = getTraceEvents(trace.trace_id);
+const timeline = buildTimelinePairs(events);
+const linkedDatasets = getDatasetsForTrace(trace.trace_id);
+const sourceSite = trace.source_id ? getSiteBySlug(trace.source_id) : undefined;
+const sourceName = sourceSite ? getSiteCopy(sourceSite, lang).name : trace.source_id;
+const skillView = getSkillView(trace.skill.id);
+const hasSkillPage = Boolean(skillView?.indexable);
+
+const canonicalPath = localizePath(`/traces/${trace.trace_id}/`, lang);
+const taskTitle = zh ? (trace.task.title_zh ?? trace.task.title) : trace.task.title;
+const taskDescription = zh ? (trace.task.description_zh ?? trace.task.description) : trace.task.description;
+const inputSummary = zh ? (trace.task.input_summary_zh ?? trace.task.input_summary) : trace.task.input_summary;
+const summaryNote = zh ? (trace.summary_note_zh ?? trace.summary_note) : trace.summary_note;
+
+const notRecorded = t('Not recorded', '未记录');
+const durationLabel = trace.duration_ms !== null ? `${(trace.duration_ms / 1000).toFixed(2)}s (${trace.duration_ms} ms)` : notRecorded;
+const tokensLabel = trace.tokens_total !== null ? trace.tokens_total.toLocaleString() : notRecorded;
+const costLabel = trace.cost_usd !== null ? `$${trace.cost_usd.toFixed(4)}` : notRecorded;
+
+const verdictLabel = (v: string) => v === 'pass' ? t('Verified pass', '验证通过') : v === 'fail' ? t('Verified fail', '验证失败') : t('Ungraded', '未验证');
+const verdictTone = (v: string) => v === 'pass' ? 'tone-pass' : v === 'fail' ? 'tone-fail' : 'tone-info';
+const verdictIcon = (v: string) => v === 'pass' ? 'check' : v === 'fail' ? 'alert' : 'minus';
+
+const skillUsageDesc: Record<string, { en: string; zh: string }> = {
+  available: { en: 'Available (installed/listed in session, invocation not observed)', zh: '仅安装可用（会话中可见，未观测到主动读取或调用）' },
+  read: { en: 'Read (agent explicitly read SKILL.md instructions)', zh: '已读取（Agent 显式读取了 SKILL.md 说明）' },
+  injected: { en: 'Injected (host injected skill context into prompt)', zh: '已注入（宿主已将 Skill 上下文注入提示词）' },
+  absent: { en: 'Absent (without-skill control arm)', zh: '未安装（无 Skill 对照组）' },
+  unknown: { en: 'Unknown (skill usage cannot be confirmed from archive)', zh: '无法确认（归档无法证实是否使用 Skill）' },
+};
+
+const isSummaryOnly = trace.coverage.level === 'summary' || timeline.length === 0;
+const passedChecks = trace.verification.checks.filter(c => c.passed).length;
+
+const title = `${taskTitle} (${trace.trace_id})`;
+const description = t(
+  `Execution ${trace.execution}, verification ${trace.verification.verdict}. Skill ${trace.skill.id} (${trace.arm}, usage=${trace.skill.usage}) on ${trace.model.name} via ${trace.agent.name}.`,
+  `执行状态：${trace.execution}，验证结果：${verdictLabel(trace.verification.verdict)}。Skill：${trace.skill.id}（${trace.arm} 组，使用状态：${trace.skill.usage}），模型：${trace.model.name}，Agent：${trace.agent.name}。`
+);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: title,
+    description,
+    url: absoluteUrl(canonicalPath),
+    inLanguage: zh ? 'zh-CN' : 'en',
+    datePublished: trace.published_at,
+    dateModified: trace.published_at,
+    isBasedOn: absoluteUrl(`/data/v1/traces/${trace.trace_id}.json`),
+    author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url, logo: { '@type': 'ImageObject', url: absoluteUrl('/skillflux-mark.svg') } },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: t('Home', '首页'), item: absoluteUrl(localizePath('/', lang)) },
+      { '@type': 'ListItem', position: 2, name: t('Explorer', '运行探索'), item: absoluteUrl(localizePath('/explorer/', lang)) },
+      { '@type': 'ListItem', position: 3, name: trace.trace_id, item: absoluteUrl(canonicalPath) },
+    ],
+  },
+];
+---
+<BaseLayout
+  lang={lang}
+  title={title}
+  description={description}
+  canonicalPath={canonicalPath}
+  jsonLd={jsonLd}
+  markdownAlternate={`/traces/${trace.trace_id}.md`}
+  articleDates={{ published: trace.published_at, modified: trace.published_at }}
+>
+  <main id="main-content" class="page-shell">
+    <PageHeader
+      title={taskTitle}
+      eyebrow={`${t('TRACE', '轨迹')} · ${trace.trace_id}`}
+      lede={taskDescription ?? description}
+      breadcrumb={[
+        { label: t('Home', '首页'), href: localizePath('/', lang) },
+        { label: t('Explorer', '运行探索'), href: localizePath('/explorer/', lang) },
+        { label: trace.trace_id },
+      ]}
+    >
+      <div class="detail-badges">
+        <span class={`badge-chip ${verdictTone(trace.verification.verdict)}`}>
+          <Icon name={verdictIcon(trace.verification.verdict)} size={14} />
+          {verdictLabel(trace.verification.verdict)}
+        </span>
+        <span class="badge-chip">{t('Execution:', '执行状态：')} <code>{trace.execution}</code></span>
+        <span class="badge-chip">{t('Arm:', '实验组：')} <code>{trace.arm}</code></span>
+        <span class="badge-chip">{t('Coverage:', '采集：')} <code>{trace.coverage.level}</code></span>
+        {trace.task.synthetic && <span class="badge-chip tone-info">{t('Synthetic input', '合成输入')}</span>}
+        {isDemo && <span class="badge-chip tone-warn">DEMO FIXTURE</span>}
+      </div>
+    </PageHeader>
+
+    {isDemo && (
+      <div class="demo-alert" role="note">
+        <Icon name="alert" size={16} />
+        <p><strong>{t('Demo Fixture Trace (data_mode="demo"):', '演示夹具轨迹（data_mode="demo"）：')}</strong> {t('Synthetic demonstration record; do not cite as production benchmark data.', '本记录为合成演示数据，用于验证详情页结构与边界行为，禁止作为真实生产实测引用。')}</p>
+      </div>
+    )}
+
+    <!-- Top Direct Answers to the 3 Core Questions -->
+    <section class="three-questions" aria-label={t('Quick answers', '核心三问直答')}>
+      <article class="qa-card">
+        <h2>{t('1. What was done?', '1. 做了什么？')}</h2>
+        <p>{t(`Ran "${taskTitle}" using ${trace.agent.name} on ${trace.model.name} (${trace.arm} arm, skill=${trace.skill.id}, usage=${trace.skill.usage}).`, `使用 ${trace.agent.name} 与 ${trace.model.name} 执行「${taskTitle}」（${trace.arm} 组，Skill=${trace.skill.id}，使用状态=${trace.skill.usage}）。`)}</p>
+      </article>
+      <article class="qa-card">
+        <h2>{t('2. What happened?', '2. 结果如何？')}</h2>
+        <p>
+          <span class={`verdict-inline ${verdictTone(trace.verification.verdict)}`}>
+            <Icon name={verdictIcon(trace.verification.verdict)} size={13} />
+            {verdictLabel(trace.verification.verdict)}
+          </span>
+          {' '}
+          {trace.verification.checks.length > 0
+            ? t(`(${passedChecks}/${trace.verification.checks.length} checks passed; execution=${trace.execution})`, `（${passedChecks}/${trace.verification.checks.length} 项断言通过；执行=${trace.execution}）`)
+            : t(`(execution=${trace.execution}; no grader assertions recorded)`, `（执行=${trace.execution}；未记录评分断言）`)}
+        </p>
+      </article>
+      <article class="qa-card">
+        <h2>{t('3. Where is the evidence?', '3. 证据在哪里？')}</h2>
+        <p class="evidence-links">
+          <a href="#timeline">{isSummaryOnly ? t('Summary view', '摘要记录') : t(`${timeline.length} events`, `${timeline.length} 条事件`)}</a> ·
+          <a href="#verification">{t('Assertions', '断言明细')}</a> ·
+          <a href="#coverage">{t('Coverage', '采集范围')}</a> ·
+          <a href={`/data/v1/traces/${trace.trace_id}.json`}>JSON</a> ·
+          <a href={`/traces/${trace.trace_id}.md`}>Markdown</a>
+        </p>
+      </article>
+    </section>
+
+    <div class="detail-grid">
+      <article class="trace-sections">
+        <!-- 1. Overview -->
+        <section class="prose-block" id="overview" aria-labelledby="overview-h">
+          <h2 id="overview-h">{t('1. Overview', '1. 概览')}</h2>
+          <div class="table-scroll">
+            <table class="data-table">
+              <tbody>
+                <tr><th scope="row">{t('Trace ID', '运行 ID')}</th><td><code>{trace.trace_id}</code></td><th scope="row">{t('Batch ID', '所属批次')}</th><td><code>{trace.batch_id}</code></td></tr>
+                <tr><th scope="row">{t('Task & version', '任务与版本')}</th><td><code>{trace.task.id}</code> (v{trace.task.version})</td><th scope="row">{t('Category', '任务类别')}</th><td>{trace.task.category}</td></tr>
+                <tr><th scope="row">{t('Model', '模型')}</th><td>{trace.model.name} <small>{trace.model.version ?? notRecorded}</small></td><th scope="row">Agent</th><td>{trace.agent.name} <small>{trace.agent.version ?? notRecorded}</small></td></tr>
+                <tr><th scope="row">Skill</th><td><code>{trace.skill.id}</code> <small>{t('Revision:', '版本：')} {trace.skill.revision ?? notRecorded}</small></td><th scope="row">{t('Arm', '实验组')}</th><td><code>{trace.arm}</code></td></tr>
+                <tr><th scope="row">{t('Duration', '耗时')}</th><td>{durationLabel}</td><th scope="row">{t('Tokens / Cost', 'Token / 费用')}</th><td>{tokensLabel} · {costLabel}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 2. Task & Inputs -->
+        <section class="prose-block" id="task-inputs" aria-labelledby="inputs-h">
+          <h2 id="inputs-h">{t('2. Task & inputs', '2. 任务与输入')}</h2>
+          {taskDescription && <p>{taskDescription}</p>}
+          <dl class="kv-list">
+            <div><dt>{t('Input summary', '输入说明')}</dt><dd>{inputSummary ?? t('Not disclosed', '未公开')}</dd></div>
+            <div><dt>{t('Synthetic marker', '合成标记')}</dt><dd>{trace.task.synthetic ? t('Yes — synthetic evaluation fixture', '是 — 合成测试输入') : t('No — public benchmark task', '否 — 公开基准任务')}</dd></div>
+            <div><dt>{t('Constraints', '约束条件')}</dt><dd>{trace.task.constraints?.length ? trace.task.constraints.join(' · ') : notRecorded}</dd></div>
+            <div><dt>{t('Restricted fields', '受限未公开字段')}</dt><dd>{trace.task.restricted_fields?.length ? trace.task.restricted_fields.map(f => `${f} (${t('Not disclosed', '未公开')})`).join(', ') : t('None', '无')}</dd></div>
+          </dl>
+        </section>
+
+        <!-- 3. Execution Timeline -->
+        <section class="prose-block" id="timeline" aria-labelledby="timeline-h">
+          <div class="timeline-head">
+            <h2 id="timeline-h">{t('3. Execution timeline', '3. 执行时间线')}</h2>
+            {!isSummaryOnly && (
+              <div class="timeline-controls" data-timeline-controls>
+                <label class="toggle-error-only">
+                  <input type="checkbox" data-only-errors />
+                  <span>{t('Errors only', '仅看错误')}</span>
+                </label>
+                <button type="button" class="button secondary btn-sm" data-expand-all>{t('Expand all outputs', '展开全部上下文')}</button>
+              </div>
+            )}
+          </div>
+
+          {isSummaryOnly ? (
+            <div class="summary-only-box" data-summary-view="true">
+              <h3>{t('Summary-only view (no step timeline published)', '仅摘要视图（未公开分步时间线）')}</h3>
+              <p>{summaryNote ?? t('This trace carries summary-level coverage only. No fabricated timeline is rendered.', '该运行仅包含摘要级记录，页面严格不绘制虚构的执行时间线。')}</p>
+            </div>
+          ) : (
+            <ol class="timeline-list" data-timeline-list>
+              {timeline.map(entry => {
+                const ev = entry.event;
+                const stepUrl = absoluteUrl(`${canonicalPath}#step-${ev.seq}`);
+                const outputText = entry.displayOutput;
+                const isLong = typeof outputText === 'string' && outputText.length > 240;
+                const inputJson = ev.payload.input !== undefined ? JSON.stringify(ev.payload.input, null, 2) : null;
+                return (
+                  <li
+                    id={`step-${ev.seq}`}
+                    class:list={['timeline-step', entry.isError && 'is-error', entry.pairStatus === 'unpaired_call' && 'is-unpaired']}
+                    data-timeline-step
+                    data-is-error={entry.isError ? 'true' : 'false'}
+                  >
+                    <header class="step-header">
+                      <div class="step-left">
+                        <span class="step-seq">#{ev.seq}</span>
+                        {ev.source_seq !== null && ev.source_seq !== undefined && (
+                          <span class="step-src-seq" title={t('Original source sequence', '原始归档序号')}>src:{ev.source_seq}</span>
+                        )}
+                        {ev.turn_id && <span class="step-turn">{ev.turn_id}</span>}
+                        <span class="step-type"><code>{ev.type}</code>{ev.tool_name ? <> · <strong>{ev.tool_name}</strong></> : null}</span>
+                        {ev.call_id && <span class="step-call-id"><code>{ev.call_id}</code></span>}
+                        {entry.pairStatus === 'paired' && (
+                          <span class="pair-badge tone-pass">{t(`paired #${entry.pairedSeq}`, `已配对 #${entry.pairedSeq}`)}</span>
+                        )}
+                        {entry.pairStatus === 'unpaired_call' && (
+                          <span class="pair-badge tone-warn">{t('UNPAIRED CALL (missing result)', '未配对调用（缺失返回）')}</span>
+                        )}
+                        {entry.pairStatus === 'orphan_result' && (
+                          <span class="pair-badge tone-warn">{t('ORPHAN RESULT (missing call)', '孤立返回（缺失调用）')}</span>
+                        )}
+                        {ev.truncated && <span class="pair-badge tone-warn">{t('TRUNCATED', '输出已截断')}</span>}
+                        <span class="vis-badge">{ev.visibility}</span>
+                      </div>
+                      <button type="button" class="copy-step-btn" data-copy-text={stepUrl} title={t('Copy step link', '复制本步链接')}>
+                        {t('Copy link', '复制锚点')}
+                      </button>
+                    </header>
+
+                    {inputJson && (
+                      <div class="step-block">
+                        <p class="step-label">{t('Call arguments', '调用参数')}</p>
+                        <pre class="code-block"><code>{inputJson}</code></pre>
+                      </div>
+                    )}
+
+                    {ev.truncation_note && (
+                      <p class="truncation-note">{ev.truncation_note}</p>
+                    )}
+
+                    {ev.visibility === 'redacted' && (
+                      <p class="redacted-note">{t('Output redacted before release.', '输出在发布前已脱敏。')}</p>
+                    )}
+
+                    {ev.visibility === 'raw_only' && outputText === null && (
+                      <p class="redacted-note">{t('Model-visible feedback unknown; raw tool output is not substituted.', '模型实际可见反馈未知；严格不以原始输出替代展示。')}</p>
+                    )}
+
+                    {outputText !== null && (
+                      <div class="step-block">
+                        <p class="step-label">{ev.type === 'tool_result' ? t('Model-visible feedback', '模型实际可见反馈') : t('Message / output', '内容')}</p>
+                        {isLong ? (
+                          <details data-expandable-output>
+                            <summary>{t(`Expand long output (${outputText.length} chars)`, `展开长输出（${outputText.length} 字符）`)}</summary>
+                            <pre class="code-block"><code>{outputText}</code></pre>
+                          </details>
+                        ) : (
+                          <pre class="code-block"><code>{outputText}</code></pre>
+                        )}
+                      </div>
+                    )}
+
+                    {entry.authorizedRawOutput !== null && entry.hasVisibleDiff && (
+                      <details class="raw-authorized-box" data-expandable-output>
+                        <summary>{t('Authorized raw tool output (differs from model-visible feedback)', '已获授权的原始工具输出片段（与模型可见部分存在差异）')}</summary>
+                        <pre class="code-block"><code>{entry.authorizedRawOutput}</code></pre>
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+
+        <!-- 4. Verification -->
+        <section class="prose-block" id="verification" aria-labelledby="verif-h">
+          <h2 id="verif-h">{t('4. Independent verification', '4. 结果验证')}</h2>
+          <p>{t('Grader:', '验证器：')} <code>{trace.verification.grader ?? t('Ungraded (no grader run)', '未验证（未运行验证器）')}</code></p>
+          {trace.verification.checks.length > 0 ? (
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('Assertion', '断言项')}</th>
+                    <th scope="col">{t('Status', '结论')}</th>
+                    <th scope="col">{t('Expected', '预期')}</th>
+                    <th scope="col">{t('Actual', '实际')}</th>
+                    <th scope="col">{t('Reason', '说明')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trace.verification.checks.map(chk => (
+                    <tr>
+                      <th scope="row"><code>{chk.name}</code></th>
+                      <td>
+                        <span class={`verdict-inline ${chk.passed ? 'tone-pass' : 'tone-fail'}`}>
+                          <Icon name={chk.passed ? 'check' : 'alert'} size={13} />
+                          {chk.passed ? t('Pass', '通过') : t('Fail', '失败')}
+                        </span>
+                      </td>
+                      <td><code>{chk.expected ?? '—'}</code></td>
+                      <td><code>{chk.actual ?? '—'}</code></td>
+                      <td>{chk.reason ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p class="callout">{t('This trace is ungraded; no deterministic assertions were produced.', '本条轨迹处于未验证（ungraded）状态，无确定性断言结果。')}</p>
+          )}
+        </section>
+
+        <!-- 5. Coverage Matrix -->
+        <section class="prose-block" id="coverage" aria-labelledby="cov-h">
+          <h2 id="cov-h">{t('5. Coverage matrix', '5. 采集范围')}</h2>
+          <div class="table-scroll">
+            <table class="data-table">
+              <tbody>
+                <tr><th scope="row">{t('Coverage level', '完整度等级')}</th><td><code>{trace.coverage.level}</code></td></tr>
+                <tr><th scope="row">{t('Missing fields', '缺失字段')}</th><td>{trace.coverage.missing.length ? trace.coverage.missing.join(', ') : t('None', '无')}</td></tr>
+                <tr><th scope="row">{t('Redacted fields', '脱敏/隐藏字段')}</th><td>{trace.coverage.redacted.length ? trace.coverage.redacted.join(', ') : t('None', '无')}</td></tr>
+                <tr><th scope="row">{t('Truncated steps', '截断步骤')}</th><td>{trace.coverage.truncated?.length ? trace.coverage.truncated.join(', ') : t('None', '无')}</td></tr>
+                <tr><th scope="row">{t('Raw snippet authorization', '原始片段授权')}</th><td>{trace.coverage.raw_authorized ? t('Authorized for specific steps', '已授权部分原始输出展示') : t('Not authorized (only model-visible/public shown)', '未授权（仅展示模型可见或公开内容）')}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </article>
+
+      <!-- 6. Source & Dataset Downloads Sidebar -->
+      <aside class="detail-side" id="lineage">
+        <section class="side-box">
+          <h2>{t('6. Skill & Source', '6. 来源与 Skill 标记')}</h2>
+          <dl class="side-kv">
+            <div><dt>Skill</dt><dd>{hasSkillPage ? <a href={localizePath(`/skills/${trace.skill.id}/`, lang)}>{trace.skill.label ?? trace.skill.id}</a> : <code>{trace.skill.label ?? trace.skill.id}</code>}</dd></div>
+            <div><dt>{t('Skill usage', 'Skill 使用标记')}</dt><dd><code>{trace.skill.usage}</code><small>{skillUsageDesc[trace.skill.usage]?.[lang] ?? trace.skill.usage}</small></dd></div>
+            <div>
+              <dt>{t('Source site', '来源站点')}</dt>
+              <dd>
+                {sourceSite ? (
+                  <>
+                    <a href={localizePath(`/resource/${sourceSite.resourceSlug}/`, lang)}>{sourceName}</a>
+                    <small><a href={`${localizePath('/explorer/', lang)}?source=${encodeURIComponent(sourceSite.slug)}`}>{t('More runs from this source →', '查看该来源全部运行 →')}</a></small>
+                  </>
+                ) : (
+                  <span>{trace.source_id ?? t('Unattributed', '未归因来源')}</span>
+                )}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="side-box">
+          <h2>{t('Included in datasets', '所属数据集与下载')}</h2>
+          {linkedDatasets.length > 0 ? (
+            <ul class="dataset-lineage-list">
+              {linkedDatasets.map(ds => {
+                const members = (bundle.membersByDataset.get(datasetKey(ds.slug, ds.version)) ?? [])
+                  .filter(m => m.trace_id === trace.trace_id);
+                return (
+                  <li>
+                    <a href={localizePath(`/datasets/${ds.slug}/${ds.version}/`, lang)}><strong>{ds.slug}</strong> <code>v{ds.version}</code></a>
+                    <small>{t('Status:', '状态：')} {ds.status} · {ds.license_name ?? ds.license}</small>
+                    <small>{t('Sample IDs:', '样本 ID：')} {members.map(m => m.sample_id).join(', ')}</small>
+                    {ds.status !== 'withdrawn' && ds.files.filter(f => f.authorized !== false).map(f => (
+                      <small><a href={f.url}>{t('Download', '下载')} ({f.format})</a> · <code>sha256:{f.sha256.slice(0, 12)}…</code></small>
+                    ))}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p>{t('Not yet packaged in a downloadable dataset version.', '尚未收录至可下载数据集版本。')}</p>
+          )}
+        </section>
+
+        <section class="side-box">
+          <h2>{t('Machine endpoints', '机器可读接口')}</h2>
+          <ul class="plain-list">
+            <li><a href={`/data/v1/traces/${trace.trace_id}.json`}>/data/v1/traces/{trace.trace_id}.json</a></li>
+            <li><a href={`/traces/${trace.trace_id}.md`}>/traces/{trace.trace_id}.md</a></li>
+            <li><a href={localizePath('/methodology/v1/', lang)}>{t('Methodology v1', '方法说明 v1')}</a></li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  const onlyErr = document.querySelector<HTMLInputElement>('[data-only-errors]');
+  const steps = [...document.querySelectorAll<HTMLElement>('[data-timeline-step]')];
+  const expandBtn = document.querySelector<HTMLButtonElement>('[data-expand-all]');
+  onlyErr?.addEventListener('change', () => {
+    for (const step of steps) {
+      step.hidden = onlyErr.checked && step.dataset.isError !== 'true';
+    }
+  });
+  let expanded = false;
+  expandBtn?.addEventListener('click', () => {
+    expanded = !expanded;
+    document.querySelectorAll<HTMLDetailsElement>('[data-expandable-output]').forEach(d => { d.open = expanded; });
+  });
+</script>
+
+<style>
+  .demo-alert { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 20px; padding: 12px 16px; border: 1px solid rgba(122, 75, 0, 0.35); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
+  .demo-alert p { margin: 0; }
+  .badge-chip, .verdict-inline { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-strong); font-size: .78rem; color: var(--muted); }
+  .three-questions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 32px; }
+  .qa-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); box-shadow: var(--shadow-sm); }
+  .qa-card h2 { margin: 0 0 8px; font-size: .95rem; font-weight: 600; }
+  .qa-card p { margin: 0; font-size: .86rem; line-height: 1.65; color: var(--muted); }
+  .evidence-links a { font-weight: 500; }
+  .kv-list { display: grid; gap: 10px; margin: 16px 0 0; }
+  .kv-list div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-subtle); font-size: .88rem; }
+  .kv-list dt { color: var(--muted); font-weight: 500; }
+  .kv-list dd { margin: 0; overflow-wrap: anywhere; }
+  .timeline-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  .timeline-head h2 { margin: 0; }
+  .timeline-controls { display: flex; align-items: center; gap: 14px; }
+  .toggle-error-only { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; cursor: pointer; }
+  .btn-sm { min-height: 32px; padding: 5px 12px; font-size: .78rem; }
+  .summary-only-box { padding: 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--cream); }
+  .summary-only-box h3 { margin: 0 0 8px; font-size: 1rem; }
+  .timeline-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .timeline-step { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-strong); scroll-margin-top: 84px; }
+  .timeline-step.is-error { border-color: rgba(155, 36, 18, 0.45); background: #fdf6f5; }
+  .timeline-step.is-unpaired { border-style: dashed; }
+  .step-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .step-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .82rem; }
+  .step-seq { font: 600 .8rem var(--font-mono); color: var(--ink); }
+  .step-src-seq, .step-turn, .vis-badge { font: 500 .72rem var(--font-mono); color: var(--faint); padding: 1px 6px; border: 1px solid var(--line); border-radius: 3px; }
+  .pair-badge { font: 500 .72rem var(--font-mono); padding: 2px 6px; border-radius: 3px; }
+  .copy-step-btn { border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius-sm); padding: 3px 8px; font-size: .74rem; color: var(--muted); }
+  .copy-step-btn:hover { color: var(--ink); border-color: var(--line-strong); }
+  .step-block { margin-top: 10px; }
+  .step-label { margin: 0 0 4px; font-size: .75rem; font-weight: 600; color: var(--muted); }
+  .step-block pre, .raw-authorized-box pre { overflow-x: auto; max-width: 100%; white-space: pre-wrap; word-break: break-word; }
+  .truncation-note, .redacted-note { margin: 8px 0 0; font-size: .8rem; color: var(--warn); }
+  .raw-authorized-box { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+  .raw-authorized-box summary, .step-block details summary { cursor: pointer; font-size: .8rem; font-weight: 500; color: var(--ink); }
+  .side-kv div { padding: 10px 0; border-bottom: 1px solid var(--line-subtle); }
+  .side-kv dt { font-size: .76rem; color: var(--muted); margin-bottom: 4px; }
+  .side-kv dd { margin: 0; font-size: .86rem; overflow-wrap: anywhere; }
+  .side-kv small, .dataset-lineage-list small { display: block; margin-top: 4px; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+  .dataset-lineage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .dataset-lineage-list li { padding-bottom: 10px; border-bottom: 1px solid var(--line-subtle); }
+  @media (max-width: 900px) { .three-questions { grid-template-columns: 1fr; } .kv-list div { grid-template-columns: 1fr; gap: 4px; } }
+</style>

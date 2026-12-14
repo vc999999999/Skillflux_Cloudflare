@@ -1,0 +1,18 @@
+---
+import TraceDetailPage from "../../../components/TraceDetailPage.astro";
+import { langStaticPaths } from "../../../lib/i18n";
+import { getTraces } from "../../../lib/releases";
+
+export function getStaticPaths() {
+  const traces = getTraces();
+  return langStaticPaths().flatMap(({ params, props }) =>
+    traces.map(trace => ({
+      params: { ...params, id: trace.trace_id },
+      props: { ...props, trace },
+    }))
+  );
+}
+
+const { trace, lang } = Astro.props;
+---
+<TraceDetailPage trace={trace} lang={lang} />

@@ -108,6 +108,18 @@ const crumbs = isIndex
           <li>{t("SkillFlux takes no payment for listing, ordering or testing.", "SkillFlux 不因收录、排序或测试收取任何费用。")}</li>
         </ul>
       </section>
+
+      <section class="prose-block" id="v1-traces">
+        <h2>{t("8. v1 execution traces, verification, and licensing", "8. v1 运行轨迹、校验签名与许可规范")}</h2>
+        <ul class="plain-list">
+          <li>{t("Execution vs verification: execution (completed, timeout, aborted, infra_error, invalid, unknown) records whether the runner finished; verification.verdict (pass, fail, ungraded) records independent grader assertions. A completed run can still fail verification.", "执行状态与验证结果分离：execution（completed / timeout / aborted / infra_error / invalid / unknown）只表示运行是否结束；verification.verdict（pass / fail / ungraded）表示独立验证器断言结果。执行结束不等于验证通过。")}</li>
+          <li>{t("Statistical denominator: graded pass rate is pass / (pass + fail). Ungraded, timeout, and infra_error counts are reported separately. When the denominator is zero, pages display 'Not yet graded'. Unique trace_id counts never double-count a trace across multiple datasets.", "统计分母：已评分通过率按 pass / (pass + fail) 计算，分母为 0 显示「暂无评分」；未评分、超时与基础设施错误单独计数。同一 trace_id 出现在多个数据集时，公开运行数绝不重复累加。")}</li>
+          <li>{t("Strict arm comparability: with vs without skill comparisons are shown only when task.id, task.version, model, agent, and grader match, with sample size n stated explicitly.", "严格对照可比性：仅当任务 ID、任务版本、模型、Agent 与评分器完全一致时，才展示装/不装 Skill 对照差异，并明确标注样本数 n。")}</li>
+          <li>{t("Missing, truncated, and visibility boundaries: model-visible feedback is kept strictly separate from raw tool output. Raw output is only expandable when raw_authorized is true, and raw output never substitutes for unknown model-visible feedback. Summary-only traces never fabricate a step timeline.", "缺失、截断与可见性边界：模型实际可见反馈与原始工具输出严格区分；仅当 raw_authorized 为 true 时才提供可展开原始片段，模型可见内容未知时绝不用原始输出替代；仅摘要记录绝不伪造时间线。")}</li>
+          <li>{t("Checksums vs source signatures: original off-site bundle signatures apply only to the original archive; public derived JSONL and Croissant 1.0 files carry their own SHA-256 checksums in /data/v1/release.json and datasets.json.", "校验与签名：站外原始会话包签名只对应原包；站内公开发布的衍生 JSONL 与 Croissant 1.0 文件在 /data/v1/release.json 与 datasets.json 中提供独立计算的 SHA-256 校验值。")}</li>
+          <li>{t("Dual licensing track: legacy static health checks and benchmarks remain CC BY 4.0. New v1 trace datasets specify per-version license terms and an allowed_uses matrix (research, evaluation, pretraining, fine_tuning, redistribution) on each Data Card.", "双轨许可：旧版静态体检与对照数据沿用 CC BY 4.0；新版 v1 运行轨迹数据集在每个版本 Data Card 中逐版声明许可证与 allowed_uses 允许用途矩阵。")}</li>
+        </ul>
+      </section>
     </article>
   </main>
 </BaseLayout>

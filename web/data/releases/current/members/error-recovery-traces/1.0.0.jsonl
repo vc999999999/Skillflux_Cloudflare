@@ -1,0 +1,2 @@
+{"sample_id":"sample-er-001","trace_id":"demo-trace-001","split":"train","task_id":"monthly-sales-rollup","note":"Cross-listed recovery trajectory (same trace_id as tool-use-traces)"}
+{"sample_id":"sample-er-002","trace_id":"demo-trace-006","split":"eval","task_id":"api-contract-retry","note":"Summary-only failure exemplar"}

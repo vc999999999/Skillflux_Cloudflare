@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "release_id": "demo-2026-12-14-v1",
+  "data_mode": "demo",
+  "published_at": "2026-12-12T08:00:00Z",
+  "review_status": "approved",
+  "methodology_version": "1",
+  "notes": "Demo fixture release covering all 7 acceptance scenarios. Replace with production data via `npm run release:import -- <dir> --mode production`.",
+  "notes_zh": "演示夹具发布包，完整覆盖 7 种验收场景。拿到真实运行数据后可通过 `npm run release:import -- <dir> --mode production` 一键替换上线。",
+  "files": [
+    {
+      "path": "traces.jsonl",
+      "bytes": 10750,
+      "sha256": "55ba97be3f93ae7b141808878618b7a1c7710ffa9409d6d201db0aba83ed2178",
+      "authorized": true
+    },
+    {
+      "path": "events/demo-trace-001.jsonl",
+      "bytes": 3576,
+      "sha256": "9bf904237332fd5b8fd8291d16ab248446a029aa2b70470c529fcc21fee4d588",
+      "authorized": true
+    },
+    {
+      "path": "events/demo-trace-002.jsonl",
+      "bytes": 1233,
+      "sha256": "1fba8eae81533508049f81b060ff5011ed411db0ee5837b12dadfe46c048ebe1",
+      "authorized": true
+    },
+    {
+      "path": "events/demo-trace-003.jsonl",
+      "bytes": 802,
+      "sha256": "a6d2b92229ccb3208ceb25636585ac0af37bdfec93c8d04f9d1e16d28e7fb4d9",
+      "authorized": true
+    },
+    {
+      "path": "events/demo-trace-004.jsonl",
+      "bytes": 2232,
+      "sha256": "f9c45b9c2e995dbc8794330535f2ad572a23b4aae6012939de4a7449f6ac5d43",
+      "authorized": true
+    },
+    {
+      "path": "events/demo-trace-005.jsonl",
+      "bytes": 2174,
+      "sha256": "4c1833d2879d66e95a8cc6488db9fded67621bca3c975e749d448b233e45c7f8",
+      "authorized": true
+    },
+    {
+      "path": "members/tool-use-traces/1.0.0.jsonl",
+      "bytes": 809,
+      "sha256": "b20901a33c8e0eed7f33a02d97b00b9f8513b456d65d816796dac70d13132d60",
+      "authorized": true
+    },
+    {
+      "path": "members/tool-use-traces/0.9.0.jsonl",
+      "bytes": 217,
+      "sha256": "a178fdcff60a89c75a6bd22e70526ca876d32224b4e70aaab5bc4e761f1c5826",
+      "authorized": true
+    },
+    {
+      "path": "members/error-recovery-traces/1.0.0.jsonl",
+      "bytes": 327,
+      "sha256": "af2f40d1c7712c2fd0038e6e50f41198565c4066b8869c832c5ba50419f5cf68",
+      "authorized": true
+    },
+    {
+      "path": "downloads/tool-use-traces/1.0.0/samples.jsonl",
+      "bytes": 5134,
+      "sha256": "d07c858cf983bb8e01a96a33d0f62122dddee7af2a7090cd7f4186cb4c51d76f",
+      "authorized": true
+    },
+    {
+      "path": "downloads/tool-use-traces/0.9.0/samples.jsonl",
+      "bytes": 2012,
+      "sha256": "023b0c44b8a6597bf23f9397b6c7caee2e2fa32f3094840010369eb445ec61eb",
+      "authorized": true
+    },
+    {
+      "path": "downloads/error-recovery-traces/1.0.0/samples.jsonl",
+      "bytes": 1963,
+      "sha256": "f881efb7a74bd5150f7b0605720815d2f289bc5bbf19798244ef5bfcdbd6223f",
+      "authorized": true
+    },
+    {
+      "path": "datasets.json",
+      "bytes": 9466,
+      "sha256": "6e6a17044feb245ee8f8aaf742978f4d8dafe6cf3c2ba37fb253593fbb61a89c",
+      "authorized": true
+    }
+  ]
+}

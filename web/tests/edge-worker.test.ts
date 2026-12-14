@@ -12,12 +12,47 @@ beforeAll(async () => {
     write: false, bundle: true, format: 'cjs', platform: 'neutral', target: 'es2022',
     define: {
       __SEO_REDIRECTS__: JSON.stringify({ '/registry/': '/directory/', '/en/registry/': '/directory/', '/site/legacy/': '/zh/resource/legacy/', '/en/site/legacy/': '/resource/legacy/' }),
-      __SEO_PAGES__: JSON.stringify(['/', '/directory/', '/guides/', '/404.html']),
+      __SEO_PAGES__: JSON.stringify(['/', '/directory/', '/explorer/', '/zh/explorer/', '/guides/', '/404.html']),
       __SEO_GONE__: JSON.stringify({ exact: ['/install/', '/setup/', '/releases/feed.xml', '/skills/tdd/'], prefixes: ['/registry/page/', '/skills/tdd/versions/'] })
     }
   });
+  const FakeHTMLRewriter = class {
+    private handlers: Array<{ selector: string; handler: { element(el: { getAttribute(n: string): string | null; setAttribute(n: string, v: string): void }): void } }> = [];
+    on(selector: string, handler: { element(el: { getAttribute(n: string): string | null; setAttribute(n: string, v: string): void }): void }) {
+      this.handlers.push({ selector, handler });
+      return this;
+    }
+    transform(res: Response) {
+      const headers = new Headers(res.headers);
+      const bodyPromise = res.text().then(html => {
+        let out = html;
+        for (const { selector, handler } of this.handlers) {
+          if (selector === 'meta[name="robots"]') {
+            out = out.replace(/<meta\s+name="robots"\s+content="([^"]*)"/i, (_, content) => {
+              let val = content;
+              handler.element({ getAttribute: n => n === 'content' ? val : null, setAttribute: (n, v) => { if (n === 'content') val = v; } });
+              return `<meta name="robots" content="${val}"`;
+            });
+          } else if (selector === 'link[rel="canonical"]') {
+            out = out.replace(/<link\s+rel="canonical"\s+href="([^"]*)"/i, (_, href) => {
+              let val = href;
+              handler.element({ getAttribute: n => n === 'href' ? val : null, setAttribute: (n, v) => { if (n === 'href') val = v; } });
+              return `<link rel="canonical" href="${val}"`;
+            });
+          }
+        }
+        return out;
+      });
+      return new Response(new ReadableStream({
+        async start(controller) {
+          controller.enqueue(new TextEncoder().encode(await bodyPromise));
+          controller.close();
+        },
+      }), { status: res.status, statusText: res.statusText, headers });
+    }
+  };
   const module: { exports: { default?: TestWorker } } = { exports: {} };
-  new Function('module', compiled.outputFiles[0]!.text)(module);
+  new Function('module', 'HTMLRewriter', compiled.outputFiles[0]!.text)(module, FakeHTMLRewriter);
   if (!module.exports.default) throw new Error('Worker bundle has no default handler');
   worker = module.exports.default;
 });
@@ -141,6 +176,47 @@ describe('production edge routing', () => {
     expect(await head.text()).toBe('');
     const unrelated = await worker.fetch(new Request('https://skillflux.app/skills/tddx/'), env);
     expect(unrelated.status).toBe(200);
+  });
+
+  it('marks faceted /explorer/ and /zh/explorer/ URLs as noindex and keeps .cn & missing traces accurate', async () => {
+    const htmlEnv = {
+      ASSETS: {
+        fetch: vi.fn(async (request: Request) => {
+          const url = new URL(request.url);
+          if (url.pathname === '/traces/does-not-exist/') {
+            return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/html' } });
+          }
+          return new Response(
+            '<!doctype html><html><head><meta name="robots" content="index, follow"><link rel="canonical" href="https://skillflux.app' + url.pathname + '"></head><body>Explorer</body></html>',
+            { headers: { 'Content-Type': 'text/html' } }
+          );
+        }),
+      },
+    };
+
+    for (const [path, expectedCanonical] of [
+      ['/explorer/?verdict=pass&page=2', 'https://skillflux.app/explorer/'],
+      ['/zh/explorer/?source=demo&verdict=fail', 'https://skillflux.app/zh/explorer/'],
+    ] as const) {
+      const res = await worker.fetch(new Request(`https://skillflux.app${path}`), htmlEnv);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('X-Robots-Tag')).toBe('noindex, follow');
+      const body = await res.text();
+      expect(body).toContain('<meta name="robots" content="noindex, follow"');
+      expect(body).toContain(`<link rel="canonical" href="${expectedCanonical}"`);
+    }
+
+    const cleanExplorer = await worker.fetch(new Request('https://skillflux.app/explorer/?utm_source=paper'), htmlEnv);
+    expect(cleanExplorer.status).toBe(200);
+    expect(cleanExplorer.headers.get('X-Robots-Tag')).toBeNull();
+
+    const cnExplorer = await worker.fetch(new Request('https://skillflux.cn/explorer/?verdict=pass'), htmlEnv);
+    expect(cnExplorer.status).toBe(308);
+    expect(cnExplorer.headers.get('Location')).toBe('https://skillflux.app/zh/explorer/?verdict=pass');
+
+    const missingTrace = await worker.fetch(new Request('https://skillflux.app/traces/does-not-exist/'), htmlEnv);
+    expect(missingTrace.status).toBe(404);
+    expect(missingTrace.headers.get('X-Robots-Tag')).toBe('noindex, follow');
   });
 
 });

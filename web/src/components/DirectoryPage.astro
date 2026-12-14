@@ -6,28 +6,31 @@ import { absoluteUrl, getDirectoryStats, getSites } from '../lib/content';
 import { DEFAULT_LANGUAGE, getSiteCopy, localizePath, type Language } from '../lib/i18n';
 import ResourceTable from './ResourceTable.astro';
 import { getIndexableSkillViews } from '../lib/skills';
+import { classifyDirectorySites } from '../lib/releases';
+
 type Props = { lang?: Language };
 const { lang = DEFAULT_LANGUAGE } = Astro.props;
 const zh = lang === 'zh';
 const sites = getSites();
 const stats = getDirectoryStats();
+const classified = classifyDirectorySites(sites);
 const canonicalPath = localizePath('/directory/', lang);
-// Searching the directory also surfaces individual skill reports, so a task
-// query such as "PDF" finds the skill even when no source mentions it.
 const skillViews = getIndexableSkillViews();
-const title = zh ? 'Agent Skill 来源黄页' : 'Agent skill source directory';
-const description = zh ? `收录 ${stats.resourceCount} 个发布 Agent Skill、MCP 工具与插件的来源：市场、官方合集、开源仓库与社区榜单。按类型、语言、用途筛选，每个条目都链接原始出处和编辑说明。` : `${stats.resourceCount} places where agent skills, MCP tools and plugins are published: marketplaces, vendor collections, open-source repos and community lists. Filter by type, language and use case; every entry links to the original source with editorial notes.`;
+const title = zh ? 'Agent Skill 来源目录' : 'Agent skill source directory';
+const description = zh
+  ? `默认展示 ${classified.validWebsites.length} 个有效 Skill 来源网站（另有 ${classified.otherSources.length} 个官方仓库与清单收录在「其他来源」，全库共 ${stats.resourceCount} 条）。按类型、语言、用途与运行数据筛选。`
+  : `${classified.validWebsites.length} active agent skill websites shown by default (${classified.otherSources.length} repositories and lists in Other sources; ${stats.resourceCount} total records). Filter by type, language, use case, and run data.`;
 const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: absoluteUrl(canonicalPath), description, inLanguage: zh ? 'zh-CN' : 'en', isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.url }, mainEntity: { '@type': 'ItemList', numberOfItems: sites.length, itemListElement: sites.map((site, index) => ({ '@type': 'ListItem', position: index + 1, name: getSiteCopy(site, lang).name, url: absoluteUrl(localizePath(`/resource/${site.resourceSlug}/`, lang)) })) } };
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={canonicalPath} jsonLd={jsonLd}>
   <main id="main-content" class="page-shell">
-    <PageHeader title={title} badge={stats.resourceCount} eyebrow={zh ? 'AGENT SKILL 黄页' : 'THE AGENT SKILL YELLOW PAGES'} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: zh ? '来源目录' : 'Directory' }]} />
+    <PageHeader title={title} badge={classified.validWebsites.length} eyebrow={zh ? 'AGENT SKILL 来源目录' : 'AGENT SKILL SOURCE DIRECTORY'} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: zh ? '来源目录' : 'Directory' }]} />
     <section class="skill-matches" data-skill-matches hidden aria-labelledby="skill-matches-title">
       <h2 id="skill-matches-title">{zh ? '匹配的 Skill 报告' : 'Matching skill reports'}</h2>
       <ul>{skillViews.map(view => <li data-skill-match data-search={[view.skill.name, view.skill.displayName.en, view.skill.displayName.zh, view.skill.author.name, view.category.label.en, view.category.label.zh, view.skill.summary.en, view.skill.summary.zh, ...view.skill.tags].join(' ').normalize('NFKC').toLocaleLowerCase()} hidden><a href={localizePath(`/skills/${view.skill.id}/`, lang)}>{view.skill.displayName[lang]}</a><small>{view.skill.author.name} · {view.category.label[lang]}</small></li>)}</ul>
     </section>
-    <ResourceTable sites={sites} showControls heading={title} lang={lang} />
-    <aside class="source-note"><strong>{zh ? '收录不等于测试' : 'Listed is not tested'}</strong><p>{zh ? '本黄页收录全网开放来源，进入详情可追溯原始网站。收录说明来源存在且可访问，不代表其中每个 Skill 都经过测试；使用前请核对原始说明、许可证与维护状态。' : 'This directory lists open ecosystem sources; each detail page links to the original. Listing means a source exists and is reachable, not that every skill in it was tested. Check the original instructions, license and maintenance before use.'}</p><a href={localizePath('/quality/', lang)}>{zh ? '收录标准 →' : 'Listing policy →'}</a></aside>
+    <ResourceTable sites={sites} showControls showTabs heading={title} lang={lang} />
+    <aside class="source-note"><strong>{zh ? '收录不等于测试' : 'Listed is not tested'}</strong><p>{zh ? '本目录区分有效网站与开源仓库/清单，进入详情可追溯原始网站与规范化标识。收录说明来源存在且可访问，不代表其中每个 Skill 都经过测试；有运行数据的来源会明确标注关联运行数。' : 'This directory separates active websites from repositories and lists; each detail page links to the original site. Listing means a source exists and is reachable, not that every skill in it was tested.'}</p><a href={localizePath('/quality/', lang)}>{zh ? '收录标准 →' : 'Listing policy →'}</a></aside>
   </main>
 </BaseLayout>
 <style>
@@ -60,22 +63,43 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
     const empty = root.querySelector<HTMLElement>('[data-directory-empty]')!;
     const sort = root.querySelector<HTMLSelectElement>('[data-directory-sort]')!;
     const sidebar = root.querySelector<HTMLDetailsElement>('[data-directory-sidebar]')!;
+    const hasTabs = root.dataset.hasTabs === 'true';
+    const bucketTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-bucket-tab]')];
     const mobile = window.matchMedia('(max-width: 760px)');
     const setSidebar = () => { sidebar.open = !mobile.matches; };
     setSidebar();
     mobile.addEventListener('change', setSidebar);
     let state = readDirectoryFilters(new URLSearchParams(location.search));
+    if (!hasTabs) state.bucket = 'all';
+
     function render() {
       updateClientRobots();
       input.value = state.q;
       sort.value = state.sort;
-      for (const facet of directoryFacets) root.querySelectorAll<HTMLButtonElement>(`[data-${facet}-filter]`).forEach(button => button.setAttribute('aria-pressed', String(button.getAttribute(`data-${facet}-filter`) === state[facet])));
+      for (const tab of bucketTabs) {
+        tab.setAttribute('aria-selected', String(tab.dataset.bucketTab === state.bucket));
+      }
+      for (const facet of directoryFacets) {
+        root.querySelectorAll<HTMLButtonElement>(`[data-${facet}-filter]`).forEach(button => {
+          button.setAttribute('aria-pressed', String(button.getAttribute(`data-${facet}-filter`) === state[facet]));
+        });
+      }
       const active = directoryFacets.filter(facet => state[facet] !== 'all').length;
       activeFilters.textContent = active ? String(active) : '';
       const ordered = [...rows].sort((a, b) => state.sort === 'name' ? (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '', document.documentElement.lang) : state.sort === 'newest' ? (b.dataset.updated ?? '').localeCompare(a.dataset.updated ?? '') || Number(a.dataset.position) - Number(b.dataset.position) : Number(a.dataset.position) - Number(b.dataset.position));
       let visible = 0;
       for (const row of ordered) {
-        row.hidden = !matchesDirectoryRow({ search: row.dataset.search ?? '', category: row.dataset.category ?? '', region: row.dataset.region ?? '', trust: row.dataset.trust ?? '', kind: row.dataset.kind, usecase: row.dataset.usecase, recommended: row.dataset.recommended }, state);
+        row.hidden = !matchesDirectoryRow({
+          search: row.dataset.search ?? '',
+          category: row.dataset.category ?? '',
+          region: row.dataset.region ?? '',
+          trust: row.dataset.trust ?? '',
+          kind: row.dataset.kind,
+          usecase: row.dataset.usecase,
+          recommended: row.dataset.recommended,
+          hasRuns: row.dataset.hasRuns,
+          bucket: hasTabs ? (row.dataset.bucket ?? 'websites') : 'all',
+        }, state);
         if (!row.hidden) visible++;
         list.append(row);
       }
@@ -96,6 +120,13 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
       render();
       document.dispatchEvent(new Event('skillflux:filters'));
     }
+    bucketTabs.forEach(tab => tab.addEventListener('click', () => {
+      const bucket = tab.dataset.bucketTab;
+      if (bucket === 'websites' || bucket === 'other' || bucket === 'all') {
+        state.bucket = bucket;
+        commit();
+      }
+    }));
     for (const facet of directoryFacets) root.querySelectorAll<HTMLButtonElement>(`[data-${facet}-filter]`).forEach(button => button.addEventListener('click', () => {
       const value = button.getAttribute(`data-${facet}-filter`) ?? 'all';
       state[facet] = state[facet] === value ? 'all' : value;
@@ -103,8 +134,13 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
     }));
     input.addEventListener('input', () => { state.q = input.value; commit(true); });
     sort.addEventListener('change', () => { state.sort = sort.value as typeof state.sort; commit(); });
-    root.querySelectorAll('[data-directory-reset]').forEach(button => button.addEventListener('click', () => { state = readDirectoryFilters(new URLSearchParams()); commit(); input.focus(); }));
-    window.addEventListener('popstate', () => { state = readDirectoryFilters(new URLSearchParams(location.search)); render(); });
+    root.querySelectorAll('[data-directory-reset]').forEach(button => button.addEventListener('click', () => {
+      state = readDirectoryFilters(new URLSearchParams());
+      if (!hasTabs) state.bucket = 'all';
+      commit();
+      input.focus();
+    }));
+    window.addEventListener('popstate', () => { state = readDirectoryFilters(new URLSearchParams(location.search)); if (!hasTabs) state.bucket = 'all'; render(); });
     document.addEventListener('keydown', event => {
       if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)))) { event.preventDefault(); input.focus(); }
     });

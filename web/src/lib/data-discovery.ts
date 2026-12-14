@@ -7,6 +7,8 @@ import { DATASET, datasetModified } from './dataset';
 import { CURRENT_METHODOLOGY } from './methodology';
 import { aggregateFindings, FLAG_CODES, flagWithMeaning, keyFinding, shortSha, type SkillView } from './skill-data';
 import { getIndexableSkillViews, getRuns } from './skills';
+import { getSites } from './content';
+import { computeReleaseStats, getDatasetGroups, getReleaseBundle } from './releases';
 
 const reportUrl = (view: SkillView) => absoluteUrl(`/skills/${view.skill.id}/`);
 
@@ -64,7 +66,26 @@ export function renderDataText(full = false): string {
       ? `- ${view.skill.displayName.en} (${view.skill.author.name}; ${view.skill.license.spdx ?? (view.skill.license.file ? 'own license file' : 'no license found')}; commit ${shortSha(view.skill.source.commitSha)}): ${view.skill.summary.en} Health: ${view.counts.pass} pass, ${view.counts.warn} warn, ${view.counts.fail} fail${flags}. ${reportUrl(view)}`
       : `- ${view.skill.displayName.en}: ${view.counts.pass} pass, ${view.counts.warn} warn, ${view.counts.fail} fail${flags}. ${reportUrl(view)}`);
   }
-  lines.push('', '## Data downloads',
+  lines.push('', '## v1 Skill Execution Traces & Training Datasets',
+    ...(() => {
+      const bundle = getReleaseBundle();
+      const stats = computeReleaseStats({
+        traces: bundle.traces,
+        datasets: bundle.datasets,
+        membersByDataset: bundle.membersByDataset,
+        sites: getSites(),
+      });
+      return [
+        `- Release: ${bundle.manifest.release_id} (data_mode=${bundle.manifest.data_mode}, published ${bundle.manifest.published_at})`,
+        `- Counts: ${stats.publicRuns} unique traces (${stats.verifiedPass} pass, ${stats.verifiedFail} fail, ${stats.ungradedCount} ungraded), ${stats.downloadableDatasets} downloadable datasets, ${stats.trainingSamples} training samples`,
+        `- v1 release manifest: ${absoluteUrl('/data/v1/release.json')}`,
+        `- v1 traces index: ${absoluteUrl('/data/v1/traces-index.json')}`,
+        `- v1 datasets catalog: ${absoluteUrl('/data/v1/datasets.json')}`,
+        `- v1 quality report: ${absoluteUrl('/data/v1/quality-report.json')}`,
+        ...getDatasetGroups().map(g => `- Dataset ${g.slug}@${g.latest.version} (${g.latest.purpose}): Croissant 1.0 ${absoluteUrl(`/data/v1/datasets/${g.slug}/${g.latest.version}/croissant.json`)} · Markdown ${absoluteUrl(`/datasets/${g.slug}/${g.latest.version}.md`)}`),
+      ];
+    })(),
+    '', '## Data downloads',
     `- Manifest with sha256 checksums: ${absoluteUrl('/data/index.json')}`,
     `- Skills (JSON/CSV): ${absoluteUrl('/data/skills.json')} · ${absoluteUrl('/data/skills.csv')}`,
     `- Health checks (JSON/CSV): ${absoluteUrl('/data/health.json')} · ${absoluteUrl('/data/health.csv')}`,
@@ -77,13 +98,40 @@ export function renderDataText(full = false): string {
 export function dataDiscoveryIndex() {
   const views = getIndexableSkillViews();
   const runs = getRuns();
+  const bundle = getReleaseBundle();
+  const releaseStats = computeReleaseStats({
+    traces: bundle.traces,
+    datasets: bundle.datasets,
+    membersByDataset: bundle.membersByDataset,
+    sites: getSites(),
+  });
   return {
     data: {
       license: DATASET.license,
       manifest: absoluteUrl('/data/index.json'),
+      v1Manifest: absoluteUrl('/data/v1/release.json'),
+      v1TracesIndex: absoluteUrl('/data/v1/traces-index.json'),
+      v1DatasetsCatalog: absoluteUrl('/data/v1/datasets.json'),
       methodology: absoluteUrl(`/methodology/v${CURRENT_METHODOLOGY.version}/`),
       updatedAt: datasetModified(),
       citationRules: CITATION_RULES,
+    },
+    v1Release: {
+      releaseId: bundle.manifest.release_id,
+      dataMode: bundle.manifest.data_mode,
+      isDemo: bundle.manifest.data_mode === 'demo',
+      publishedAt: bundle.manifest.published_at,
+      stats: releaseStats,
+      datasets: getDatasetGroups().map(group => ({
+        slug: group.slug,
+        latestVersion: group.latest.version,
+        purpose: group.latest.purpose,
+        status: group.latest.status,
+        sampleCount: group.latest.sample_count,
+        url: absoluteUrl(`/datasets/${group.slug}/${group.latest.version}/`),
+        croissant: absoluteUrl(`/data/v1/datasets/${group.slug}/${group.latest.version}/croissant.json`),
+        markdown: absoluteUrl(`/datasets/${group.slug}/${group.latest.version}.md`),
+      })),
     },
     skills: views.map(view => ({
       id: view.skill.id,
@@ -127,8 +175,8 @@ export function renderAgentsMd(): string {
     `1. ${absoluteUrl('/ai/tasks/index.json')} — if you have a task: pick it, then read its file for candidate skills and sources with evidence.`,
     `2. ${absoluteUrl('/llms.txt')} — what is measured, every skill's headline result, and citation rules.`,
     `3. ${absoluteUrl('/data/claims.json')} — every published statement with its evidence URL; \`verified: false\` marks what a source says about itself.`,
-    `4. ${absoluteUrl('/data/index.json')} — manifest of every data file with sha256; prefer the JSON/CSV over scraping HTML.`,
-    `5. ${absoluteUrl('/skills/')}<id>.md and ${absoluteUrl('/resource/')}<slug>.md — compact Markdown of each report and source page (also linked from each HTML page as rel="alternate").`,
+    `4. ${absoluteUrl('/data/index.json')} & ${absoluteUrl('/data/v1/release.json')} — manifests with sha256 checksums, Croissant 1.0 links, and data_mode indicators.`,
+    `5. ${absoluteUrl('/skills/')}<id>.md, ${absoluteUrl('/resource/')}<slug>.md, ${absoluteUrl('/traces/')}<trace_id>.md, and ${absoluteUrl('/datasets/')}<slug>/<version>.md — compact Markdown twins (also linked as rel="alternate").`,
     `6. ${absoluteUrl(`/methodology/v${CURRENT_METHODOLOGY.version}/`)} — the exact method behind every number.`,
     '',
     '## Citation rules',

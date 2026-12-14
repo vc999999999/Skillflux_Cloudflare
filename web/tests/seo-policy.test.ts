@@ -7,10 +7,10 @@ import { isResourceIndexable } from '../src/lib/resource-editorial';
 
 describe('resource and URL indexing policy', () => {
   it('excludes query variants, including blank filters, without excluding tracking or real pagination', () => {
-    for (const path of ['/directory/?q=', '/en/directory/?agent=claude&type=mcp', '/directory/?sort=newest']) {
+    for (const path of ['/directory/?q=', '/en/directory/?agent=claude&type=mcp', '/directory/?sort=newest', '/explorer/?verdict=pass', '/zh/explorer/?source=github-com-anthropics-skills&page=2']) {
       expect(isFacetedUrl(new URL(path, 'https://skillflux.app'))).toBe(true);
     }
-    for (const path of ['/directory/?utm_source=docs', '/en/directory/', '/resource/anthropic-skills/?q=note']) {
+    for (const path of ['/directory/?utm_source=docs', '/en/directory/', '/explorer/?utm_source=docs', '/zh/explorer/', '/resource/anthropic-skills/?q=note']) {
       expect(isFacetedUrl(new URL(path, 'https://skillflux.app'))).toBe(false);
     }
   });

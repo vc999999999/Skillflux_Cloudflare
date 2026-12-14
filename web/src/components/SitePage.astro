@@ -3,6 +3,7 @@ import { USE_CASES } from '../lib/use-cases';
 import SourceAuditPanel from './SourceAuditPanel.astro';
 import { alternativesFor, comparePairsFor } from '../lib/source-compare';
 import { skillsForSite } from "../lib/skills";
+import { getTracesForSource, normalizeSiteIdentifier, safeExternalHref } from "../lib/releases";
 import { getCollection } from 'astro:content';
 import { SITE } from "../config";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -46,7 +47,10 @@ const relatedGuides = (editorial?.relatedGuideSlugs ?? []).flatMap(slug => {
 const relatedInsights = (await getCollection('insights', entry => !entry.data.draft && entry.data.relatedSites.includes(site.slug)))
   .sort((a, b) => b.data.dateModified.localeCompare(a.data.dateModified) || a.id.localeCompare(b.id));
 const checkedSkills = skillsForSite(site.slug);
-const sourceUrls = [...new Set([site.canonicalUrl, ...site.sourceUrls])];
+const sourceTraces = getTracesForSource(site.slug);
+const safeCanonicalHref = safeExternalHref(site.canonicalUrl);
+const normalizedKey = normalizeSiteIdentifier(site);
+const sourceUrls = [...new Set([site.canonicalUrl, ...site.sourceUrls])].filter(url => safeExternalHref(url) !== null);
 const tagSlugByName = new Map(getTagIndex().map(entry => [entry.tag, entry.slug]));
 const tagLinks = site.tags.map((tag, index) => ({ label: siteCopy.tags[index] ?? tag, slug: tagSlugByName.get(tag) }));
 const breadcrumbItems = [
@@ -89,10 +93,12 @@ const jsonLd = [
         <aside slot="aside" class="detail-panel resource-panel">
           <dl>
             <div><dt>{zh ? '来源类型' : 'Source type'}</dt><dd data-seo-field="source-type"><a href={localizePath(`/source-type/${site.category}/`, lang)}>{categoryLabel}</a></dd></div>
+            <div><dt>{zh ? '规范化标识' : 'Normalized ID'}</dt><dd><code>{normalizedKey}</code></dd></div>
             <div><dt>{copy.detail.pricing}</dt><dd>{translatePricing(site.pricing, lang)}</dd></div>
-            <div><dt>{zh ? '内容更新' : 'Content updated'}</dt><dd><time datetime={updatedAt}>{updatedAt}</time></dd></div>
+            <div><dt>{zh ? '最近核验' : 'Last verified'}</dt><dd><time datetime={updatedAt}>{updatedAt}</time></dd></div>
+            <div><dt>{zh ? '关联实测' : 'Linked runs'}</dt><dd>{sourceTraces.length > 0 ? <a href={`${localizePath('/explorer/', lang)}?source=${encodeURIComponent(site.slug)}`}>{zh ? `${sourceTraces.length} 次运行` : `${sourceTraces.length} run${sourceTraces.length === 1 ? '' : 's'}`} →</a> : <span>{zh ? '暂未实测' : 'Not yet tested'}</span>}</dd></div>
           </dl>
-          <a class="button primary" data-seo-field="source-url" href={site.canonicalUrl} rel="noopener noreferrer">{copy.detail.visit}</a>
+          {safeCanonicalHref && <a class="button primary" data-seo-field="source-url" href={safeCanonicalHref} rel="noopener noreferrer">{copy.detail.visit}</a>}
         </aside>
       </PageHeader>
 
@@ -151,6 +157,17 @@ const jsonLd = [
           </section>
         </div>
         <aside class="detail-side">
+          <section class="side-box" aria-labelledby="trace-runs-heading">
+            <h2 id="trace-runs-heading">{zh ? 'Skill 运行实测记录' : 'Execution trace runs'}</h2>
+            {sourceTraces.length > 0 ? (
+              <>
+                <p>{zh ? `已收录来自该来源的 ${sourceTraces.length} 次运行记录（通过 ${sourceTraces.filter(t => t.verification.verdict === 'pass').length} 次，失败 ${sourceTraces.filter(t => t.verification.verdict === 'fail').length} 次）。` : `${sourceTraces.length} execution trace(s) linked to this source (${sourceTraces.filter(t => t.verification.verdict === 'pass').length} pass, ${sourceTraces.filter(t => t.verification.verdict === 'fail').length} fail).`}</p>
+                <p style="margin-top: 10px;"><a href={`${localizePath('/explorer/', lang)}?source=${encodeURIComponent(site.slug)}`}>{zh ? '在运行探索中查看 →' : 'View in Run Explorer →'}</a></p>
+              </>
+            ) : (
+              <p>{zh ? '暂未实测：目前还没有归因于该来源的公开运行轨迹；这不代表来源质量较差。' : 'Not yet tested in trace runs: no execution traces are attributed to this source yet. This is not a negative quality signal.'}</p>
+            )}
+          </section>
           {checkedSkills.length > 0 && <section class="side-box" aria-labelledby="checked-skills-heading">
             <h2 id="checked-skills-heading">{zh ? `已体检的 Skill（${checkedSkills.length}）` : `Skills we checked (${checkedSkills.length})`}</h2>
             <ul class="editorial-links">{checkedSkills.slice(0, 12).map(view => <li><a href={localizePath(`/skills/${view.skill.id}/`, lang)}>{view.skill.displayName[lang]}</a> <small>{view.result ? (zh ? '已实测' : 'benchmarked') : `${view.counts.pass}/${view.counts.warn}/${view.counts.fail}`}</small></li>)}</ul>

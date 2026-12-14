@@ -23,6 +23,8 @@ export function getLegacyRedirects(): Record<string, string> {
   }
   redirects['/registry/'] = '/directory/';
   redirects['/en/registry/'] = '/directory/';
+  redirects['/datasets/'] = '/data/';
+  redirects['/zh/datasets/'] = '/zh/data/';
   redirects['/sitemap-index.xml'] = '/sitemap.xml';
   redirects['/sitemap-0.xml'] = '/sitemap.xml';
   return redirects;

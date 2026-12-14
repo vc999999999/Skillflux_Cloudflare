@@ -3,7 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentUpdates from './ContentUpdates.astro';
 import Icon from './Icon.astro';
-import { absoluteUrl, getCategories, getDirectoryStats, getIndexableSites, getTagIndex } from '../lib/content';
+import { absoluteUrl, getCategories, getDirectoryStats, getIndexableSites, getSites, getTagIndex } from '../lib/content';
 import { getHomePicks } from '../lib/home-picks';
 import { getSourceAudits } from '../lib/source-audits';
 import { bestTopics, comparePairs } from '../lib/source-compare';
@@ -14,15 +14,31 @@ import { CHECK_REGISTRY } from '@skillflux/bench/checks';
 import { aggregateFindings } from '../lib/skill-data';
 import { getIndexableSkillViews, getRuns, getSkillCategories } from '../lib/skills';
 import { datasetModified } from '../lib/dataset';
+import { buildTimelinePairs, computeReleaseStats, getDatasetGroups, getReleaseBundle, selectFeaturedTrace } from '../lib/releases';
+
 const { lang = 'en' } = Astro.props as { lang?: Language };
 const zh = lang === 'zh';
+const t = (en: string, cn: string) => zh ? cn : en;
 const href = (path: string) => localizePath(path, lang);
 const stats = getDirectoryStats();
+const allSites = getSites();
+const bundle = getReleaseBundle();
+const releaseStats = computeReleaseStats({
+  traces: bundle.traces,
+  datasets: bundle.datasets,
+  membersByDataset: bundle.membersByDataset,
+  sites: allSites,
+});
+const isDemo = bundle.manifest.data_mode === 'demo';
+const releaseDate = bundle.manifest.published_at.slice(0, 10);
+const featuredTrace = selectFeaturedTrace(bundle.traces, bundle.eventsByTrace);
+const featuredEvents = featuredTrace ? buildTimelinePairs(bundle.eventsByTrace.get(featuredTrace.trace_id) ?? []) : [];
+const datasetGroups = getDatasetGroups();
+
 const updatedSites = getIndexableSites().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.resourceSlug.localeCompare(b.resourceSlug)).slice(0, 5);
 const latestInsights = (await getCollection('insights', entry => !entry.data.draft))
   .sort((a, b) => b.data.dateModified.localeCompare(a.data.dateModified) || a.id.localeCompare(b.id)).slice(0, 2);
-// Keep the editorial date of this page and the dates of the content shown on it.
-const homeUpdatedAt = ['2026-10-10', stats.updatedAt, datasetModified(), ...latestInsights.map(entry => entry.data.dateModified), ...getGuides().map(guide => guide.dateModified), ...scenarios.slice(1).map(scenario => scenario.updatedAt)].sort().at(-1);
+const homeUpdatedAt = ['2026-10-10', stats.updatedAt, datasetModified(), releaseDate, ...latestInsights.map(entry => entry.data.dateModified), ...getGuides().map(guide => guide.dateModified), ...scenarios.slice(1).map(scenario => scenario.updatedAt)].sort().at(-1);
 const categories = getCategories();
 const tags = getTagIndex().slice(0, 9);
 const skillViews = getIndexableSkillViews();
@@ -30,23 +46,22 @@ const benchmarkedCount = skillViews.filter(view => view.result).length;
 const findings = aggregateFindings(skillViews);
 const dataDate = datasetModified();
 const runCount = getRuns().filter(run => run.status === 'published').length;
-// Skill categories as a yellow-pages index: count plus a few example skills each.
 const skillGroups = getSkillCategories().map(category => {
   const members = skillViews.filter(view => view.skill.category === category.slug).sort((a, b) => Number(Boolean(b.result)) - Number(Boolean(a.result)) || a.skill.displayName[lang].localeCompare(b.skill.displayName[lang]));
   return { category, count: members.length, examples: members.slice(0, 3) };
 }).filter(group => group.count > 0).sort((a, b) => b.count - a.count);
-const title = zh ? 'Agent Skill 黄页与实测数据' : 'Agent skill directory and test data';
+
+const title = zh ? 'Agent Skill 运行数据与开放来源目录' : 'Agent skill execution traces and open source directory';
 const description = zh
-  ? `按任务找 Agent Skill，按来源找它们出自哪里。收录 ${stats.resourceCount} 个 Skill 来源；${skillViews.length} 个公开 Skill 钉定到具体提交做静态体检，数据以 CC BY 4.0 公开。`
-  : `Find agent skills by task, and the sources they come from. ${stats.resourceCount} skill sources listed; ${skillViews.length} public skills health-checked at pinned commits, with all data open under CC BY 4.0.`;
+  ? `查看 Agent Skill 在真实或公开测试任务上的执行过程、错误恢复与独立验证结果。收录 ${releaseStats.validSourceSites} 个有效来源网站（总目录 ${stats.resourceCount} 项）、${releaseStats.publicRuns} 次公开运行与 ${releaseStats.downloadableDatasets} 个开放数据集。`
+  : `See how agent skills perform on real runs: inspect tool calls, error recovery, verification assertions, and open training datasets. ${releaseStats.validSourceSites} active source sites (${stats.resourceCount} total sources), ${releaseStats.publicRuns} public runs, and ${releaseStats.downloadableDatasets} downloadable datasets.`;
+
 const picks = getHomePicks();
 const audits = getSourceAudits();
-const sampledEntries = audits.reduce((sum, audit) => sum + audit.summary.sampled, 0);
 const topics = bestTopics();
 const audited = new Set(audits.map(audit => audit.siteSlug));
-// Pairs where both sides have sample data, vendor-to-vendor first, so the comparison has numbers on both columns.
 const featuredPairs = comparePairs().filter(pair => audited.has(pair.a.slug) && audited.has(pair.b.slug))
-  .sort((x, y) => Number(y.a.category === 'official' && y.b.category === 'official') - Number(x.a.category === 'official' && x.b.category === 'official') || x.slug.localeCompare(y.slug))
+  .sort((x, y) => Number(y.a.category === 'official' && y.b.category === 'official') - Number(x.a.category === 'official' && y.b.category === 'official') || x.slug.localeCompare(y.slug))
   .slice(0, 6);
 const reading = [
   ...getGuides().map(guide => ({ title: guide.title[lang], summary: guide.description[lang], path: `/guides/${guide.slug}/`, type: zh ? '选型指南' : 'GUIDE' })),
@@ -59,7 +74,21 @@ const categoryNotes: Record<string, [string, string]> = {
   community: ['社区整理的榜单与推荐。', 'Community lists and discovery signals.'],
   directory: ['跨来源聚合的导航入口。', 'Directories spanning multiple sources.'],
 };
-const searchExamples = zh ? ['PDF', '测试', 'Android', '中文写作', 'MCP'] : ['PDF', 'testing', 'Android', 'design', 'MCP'];
+const searchExamples = zh ? ['PDF', 'xlsx', 'Android', '测试', 'MCP'] : ['PDF', 'xlsx', 'Android', 'testing', 'MCP'];
+
+const passRateLabel = releaseStats.gradedPassRate !== null
+  ? `${(releaseStats.gradedPassRate * 100).toFixed(1)}%`
+  : t('Not yet graded', '暂无评分');
+const hasRuns = releaseStats.publicRuns > 0;
+const verdictText = (v: string) => v === 'pass' ? t('Verified pass', '验证通过') : v === 'fail' ? t('Verified fail', '验证失败') : t('Ungraded', '未评分');
+const verdictTone = (v: string) => v === 'pass' ? 'tone-pass' : v === 'fail' ? 'tone-fail' : 'tone-info';
+const verdictIcon = (v: string) => v === 'pass' ? 'check' : v === 'fail' ? 'alert' : 'minus';
+const purposeLabel = (p: string) => ({
+  tool_use: t('Tool Use', '工具调用'),
+  error_recovery: t('Error Recovery', '错误恢复'),
+  success_exemplars: t('Success Exemplars', '成功示范'),
+  paired_comparison: t('Paired Comparison', '对照评测'),
+})[p] ?? p;
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={href('/')} pageClass="sf-home" jsonLd={[
   { '@context': 'https://schema.org', '@type': 'WebSite', name: 'SkillFlux', url: absoluteUrl(href('/')), description, potentialAction: { '@type': 'SearchAction', target: `${absoluteUrl(href('/directory/'))}?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
@@ -68,82 +97,262 @@ const searchExamples = zh ? ['PDF', '测试', 'Android', '中文写作', 'MCP'] 
   <main id="main-content">
     <section class="home-hero">
       <div class="home-container">
-        <p class="hero-label"><span></span> {zh ? 'AGENT SKILL 黄页' : 'THE AGENT SKILL YELLOW PAGES'}</p>
-        <h1>{zh ? <>找 Agent Skill，<span class="keep-together">看清它从哪来。</span></> : 'Find agent skills, and where they come from.'}</h1>
-        <p class="hero-description">{zh ? '按任务浏览 Skill，按来源浏览市场、官方合集与开源仓库。每个条目都链接原始出处；每个数字都能在开放数据里复核。' : 'Browse skills by task and sources by type: marketplaces, vendor collections and open-source repos. Every entry links to the original; every number can be checked in the open data.'}</p>
+        <div class="hero-top-row">
+          <p class="hero-label"><span></span> {zh ? 'SKILL 运行数据与开放来源目录' : 'AGENT SKILL TRACES & OPEN DIRECTORY'}</p>
+          <span class="release-date-badge">{t('Latest release', '最近发布')}: <time datetime={releaseDate}>{releaseDate}</time></span>
+        </div>
+        <h1>{zh ? <>看一次 Skill <span class="keep-together">是怎么完成任务的。</span></> : 'See how agent skills perform on real runs.'}</h1>
+        <p class="hero-description">{zh ? '浏览实测任务、工具调用、错误恢复与独立验证依据，下载带清晰许可说明与 Croissant 元数据的开放运行数据集；或按目录寻找 Skill 来源网站。' : 'Inspect tasks, tool calls, error recovery, and independent verification checks, download open training datasets with Croissant 1.0 metadata, or browse skill sources.'}</p>
+
+        {isDemo && (
+          <div class="demo-banner" role="note">
+            <Icon name="alert" size={16} />
+            <p>
+              <strong>{t('Demo Fixture Mode (data_mode="demo"):', '演示夹具模式（data_mode="demo"）：')}</strong>
+              {' '}
+              {t('Current v1 run traces and datasets use synthetic fixture data covering all 7 verification states. Replace with real production runs via `npm run release:import` with zero frontend edits.', '当前 v1 运行轨迹与数据集为覆盖 7 类验证场景的合成演示数据（绝不冒充生产数据）；拿到真实运行包后可通过 `npm run release:import` 零代码替换上线。')}
+            </p>
+          </div>
+        )}
+
+        <div class="hero-cta-row">
+          {hasRuns ? (
+            <>
+              <a class="button primary" href={href('/explorer/')}>{t('Explore run data', '探索运行数据')} <Icon size={16} /></a>
+              <a class="button secondary" href={href('/directory/')}>{t('Browse skill sites', '浏览 Skill 网站')}</a>
+            </>
+          ) : (
+            <>
+              <a class="button primary" href={href('/directory/')}>{t('Browse skill sites', '浏览 Skill 网站')} <Icon size={16} /></a>
+              <a class="button secondary" href={href('/methodology/v1/')}>{t('Methodology v1', '方法说明')}</a>
+            </>
+          )}
+        </div>
+
         <form class="hero-search" action={href('/directory/')} method="get" role="search">
-          <label><Icon name="search" size={18} /><span class="sr-only">{zh ? '搜索来源黄页' : 'Search the directory'}</span><input type="search" name="q" placeholder={zh ? '搜索 Skill、来源或标签，例如 PDF、Android…' : 'Search skills, sources or tags, e.g. PDF, Android…'} maxlength="200" autocomplete="off" /></label>
-          <button class="button primary" type="submit">{zh ? '搜索' : 'Search'}</button>
+          <label><Icon name="search" size={18} /><span class="sr-only">{zh ? '搜索来源目录' : 'Search the directory'}</span><input type="search" name="q" placeholder={zh ? '搜索 Skill、来源或标签，例如 PDF、xlsx、Android…' : 'Search skills, sources or tags, e.g. PDF, xlsx, Android…'} maxlength="200" autocomplete="off" /></label>
+          <button class="button secondary" type="submit">{zh ? '搜来源' : 'Search sources'}</button>
         </form>
         <p class="hero-examples"><span>{zh ? '试试' : 'Try'}</span>{searchExamples.map(term => <a href={`${href('/directory/')}?q=${encodeURIComponent(term)}`}>{term}</a>)}</p>
+
         <dl class="home-stats">
-          <div><dt>{zh ? '个来源已收录' : 'sources listed'}</dt><dd class="stat-value">{stats.resourceCount}</dd><dd class="stat-note">{zh ? '市场、官方合集与仓库' : 'Marketplaces, vendors, repos'}</dd></div>
-          <div><dt>{zh ? '个来源已抽样体检' : 'sources sample-checked'}</dt><dd class="stat-value">{audits.length}</dd><dd class="stat-note">{zh ? `共抽查 ${sampledEntries} 个条目` : `${sampledEntries} entries sampled`}</dd></div>
-          <div><dt>{zh ? '个 Skill 已体检' : 'skills health-checked'}</dt><dd class="stat-value">{skillViews.length}</dd><dd class="stat-note">{zh ? `钉定提交 · 每个 ${CHECK_REGISTRY.length} 项检查` : `Pinned commits · ${CHECK_REGISTRY.length} checks each`}</dd></div>
-          <div><dt>{zh ? '对照实测' : 'benchmarks'}</dt>{benchmarkedCount > 0 ? <dd class="stat-value">{benchmarkedCount}</dd> : <dd class="stat-value is-pending">{zh ? '筹备中' : 'In progress'}</dd>}<dd class="stat-note">{benchmarkedCount > 0 ? (zh ? `${runCount} 个已发布批次` : `${runCount} published runs`) : (zh ? '首批结果发布前不显示数字' : 'No numbers until the first run is published')}</dd></div>
+          <div>
+            <dt><a href={href('/directory/')}>{t('Active source sites', '有效来源网站数')}</a></dt>
+            <dd class="stat-value"><a href={href('/directory/')}>{releaseStats.validSourceSites}</a></dd>
+            <dd class="stat-note">{t(`${allSites.length} total entries incl. repos & lists`, `全库 ${allSites.length} 条（含仓库与清单）`)}</dd>
+          </div>
+          <div>
+            <dt><a href={href('/explorer/')}>{t('Public runs', '公开运行数')}</a></dt>
+            <dd class="stat-value"><a href={href('/explorer/')}>{releaseStats.publicRuns}</a></dd>
+            <dd class="stat-note">{t(`Unique trace_id · ${releaseStats.trainingSamples} training samples`, `唯一 trace_id · ${releaseStats.trainingSamples} 条训练样本`)}</dd>
+          </div>
+          <div>
+            <dt><a href={`${href('/explorer/')}?verdict=pass`}>{t('Verified passes', '已验证通过数')}</a></dt>
+            <dd class="stat-value"><a href={`${href('/explorer/')}?verdict=pass`}>{releaseStats.verifiedPass}</a></dd>
+            <dd class="stat-note">{t(`Graded pass rate: ${passRateLabel} (${releaseStats.ungradedCount} ungraded)`, `已评分通过率：${passRateLabel}（${releaseStats.ungradedCount} 未评分）`)}</dd>
+          </div>
+          <div>
+            <dt><a href={href('/data/')}>{t('Downloadable datasets', '可下载数据集')}</a></dt>
+            <dd class="stat-value"><a href={href('/data/')}>{releaseStats.downloadableDatasets}</a></dd>
+            <dd class="stat-note">{t('JSONL + SHA-256 + Croissant 1.0', 'JSONL + SHA-256 + Croissant 1.0')}</dd>
+          </div>
         </dl>
       </div>
     </section>
+
     <div class="home-container">
+      <section class="home-section" aria-labelledby="featured-run-title">
+        <div class="section-top">
+          <div>
+            <p class="eyebrow"><span></span> {t('FEATURED RUN TRACE', '精选实测预览')}</p>
+            <h2 id="featured-run-title">{t('Inspect a complete execution trace', '从真实执行过程看一次 Skill 怎么完成任务')}</h2>
+          </div>
+          <a href={href(hasRuns ? '/explorer/' : '/methodology/v1/')}>{hasRuns ? t('Explore all runs', '浏览全部运行') : t('Methodology', '方法说明')} <Icon size={16} /></a>
+        </div>
+
+        {featuredTrace ? (
+          <article class="featured-trace-card">
+            <header class="ft-header">
+              <div>
+                <div class="ft-badges">
+                  <span class={`verdict-chip ${verdictTone(featuredTrace.verification.verdict)}`}>
+                    <Icon name={verdictIcon(featuredTrace.verification.verdict)} size={14} />
+                    {verdictText(featuredTrace.verification.verdict)}
+                  </span>
+                  <span class="meta-chip">{t('Execution', '执行')}: <code>{featuredTrace.execution}</code></span>
+                  {featuredTrace.task.synthetic && <span class="meta-chip">{t('Synthetic task', '合成任务')}</span>}
+                  {featuredTrace.has_recovery && <span class="meta-chip tone-pass">{t('Multi-turn recovery', '多轮纠错恢复')}</span>}
+                  {isDemo && <span class="meta-chip tone-warn">DEMO</span>}
+                </div>
+                <h3><a href={href(`/traces/${featuredTrace.trace_id}/`)}>{zh ? (featuredTrace.task.title_zh ?? featuredTrace.task.title) : featuredTrace.task.title}</a></h3>
+              </div>
+              <a class="button primary" href={href(`/traces/${featuredTrace.trace_id}/`)}>{t('View full trace', '查看完整记录')} <Icon size={15} /></a>
+            </header>
+            <dl class="ft-meta">
+              <div><dt>{t('Trace ID', '运行 ID')}</dt><dd><code>{featuredTrace.trace_id}</code></dd></div>
+              <div><dt>{t('Skill & usage', 'Skill 与使用')}</dt><dd><code>{featuredTrace.skill.id}</code> · {featuredTrace.skill.usage}</dd></div>
+              <div><dt>{t('Model', '模型')}</dt><dd>{featuredTrace.model.name}</dd></div>
+              <div><dt>{t('Agent', 'Agent')}</dt><dd>{featuredTrace.agent.name} {featuredTrace.agent.version ?? ''}</dd></div>
+            </dl>
+            {featuredEvents.length > 0 && (
+              <ol class="ft-steps">
+                {featuredEvents.filter(e => ['tool_call', 'tool_result', 'verification'].includes(e.event.type)).slice(0, 4).map(entry => (
+                  <li class:list={[entry.isError && 'is-error']}>
+                    <span class="step-seq">#{entry.event.seq}</span>
+                    <span class="step-kind">{entry.event.type}{entry.event.tool_name ? ` · ${entry.event.tool_name}` : ''}</span>
+                    <span class="step-body">{entry.displayOutput ?? JSON.stringify(entry.event.payload).slice(0, 120)}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </article>
+        ) : (
+          <div class="empty-run-box">
+            <h3>{t('First batch of run data is being prepared', '首批运行数据整理中')}</h3>
+            <p>{t('No run traces have been published yet. Browse the source directory or read our v1 collection and verification methodology.', '尚未发布运行轨迹数据。您可以先浏览 Skill 来源目录，或阅读采集与验证方法说明。')}</p>
+            <a class="button secondary" href={href('/methodology/v1/')}>{t('Read methodology v1', '查看方法说明')}</a>
+          </div>
+        )}
+      </section>
+
+      {datasetGroups.length > 0 && (
+        <section class="home-section" aria-labelledby="recent-datasets-title">
+          <div class="section-top">
+            <div>
+              <p class="eyebrow">{t('RECENT DATASETS', '最近发布的数据集')}</p>
+              <h2 id="recent-datasets-title">{t('Training & evaluation datasets', '开放训练与评测数据集')}</h2>
+              <p>{t('Versioned JSONL bundles with sample-to-trace lineage, SHA-256 checksums, allowed_uses matrices, and MLCommons Croissant 1.0 metadata.', '提供带样本血缘、SHA-256 校验、许可用途矩阵与 Croissant 1.0 元数据的版本化 JSONL 数据集。')}</p>
+            </div>
+            <a href={href('/data/')}>{t('All datasets', '全部数据集')} <Icon size={16} /></a>
+          </div>
+          <div class="dataset-cards-grid">
+            {datasetGroups.map(({ slug, latest }) => (
+              <article class="dataset-card">
+                <div class="dataset-card-top">
+                  <span class="purpose-pill">{purposeLabel(latest.purpose)}</span>
+                  <code>v{latest.version}</code>
+                </div>
+                <h3><a href={href(`/datasets/${slug}/${latest.version}/`)}>{zh ? (latest.title_zh ?? latest.title) : latest.title}</a></h3>
+                <p>{zh ? (latest.description_zh ?? latest.description) : latest.description}</p>
+                <dl class="dataset-card-meta">
+                  <div><dt>{t('Samples', '样本数')}</dt><dd>{latest.sample_count}</dd></div>
+                  <div><dt>{t('License', '许可')}</dt><dd>{latest.license_name ?? latest.license}</dd></div>
+                  <div><dt>{t('Updated', '更新')}</dt><dd>{latest.published_at.slice(0, 10)}</dd></div>
+                </dl>
+                <div class="dataset-card-links">
+                  <a href={href(`/datasets/${slug}/${latest.version}/`)}>{t('Data Card', '查看 Data Card')} →</a>
+                  <a href={`/data/v1/datasets/${slug}/${latest.version}/croissant.json`}>Croissant 1.0</a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section class="home-section" aria-labelledby="tasks-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '按任务找 Skill' : 'SKILLS BY TASK'}</p><h2 id="tasks-title">{zh ? '你想让 Agent 做什么？' : 'What do you want your agent to do?'}</h2><p>{zh ? '每个 Skill 都有一页报告：它是什么、出自哪个提交、体检结果和许可证。' : 'Each skill has a report: what it is, which commit we checked, the health check result and its license.'}</p></div><a href={href('/skills/')}>{zh ? `全部 ${skillViews.length} 个 Skill` : `All ${skillViews.length} skills`} <Icon size={16} /></a></div>
+        <div class="section-top"><div><p class="eyebrow">{zh ? '按任务找 Skill' : 'SKILLS BY TASK'}</p><h2 id="tasks-title">{zh ? '你想让 Agent 做什么？' : 'What do you want your agent to do?'}</h2><p>{zh ? '每个 Skill 都有一页历史静态体检报告：它是什么、出自哪个提交、体检结果和许可证。' : 'Each skill has a report: what it is, which commit we checked, the health check result and its license.'}</p></div><a href={href('/skills/')}>{zh ? `全部 ${skillViews.length} 个 Skill` : `All ${skillViews.length} skills`} <Icon size={16} /></a></div>
         <div class="task-grid">{skillGroups.map(group => <article><a class="task-head" href={`${href('/skills/')}?category=${group.category.slug}`}><h3>{group.category.label[lang]}</h3><span>{group.count}</span></a><p>{group.category.description[lang]}</p><ul>{group.examples.map(view => <li><a href={href(`/skills/${view.skill.id}/`)}>{view.skill.displayName[lang]}</a><small>{view.skill.author.name}</small></li>)}</ul></article>)}</div>
       </section>
+
       <section class="home-section" aria-labelledby="sources-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '按来源找' : 'SOURCES BY TYPE'}</p><h2 id="sources-title">{zh ? 'Skill 都发布在哪里' : 'Where skills are published'}</h2><p>{zh ? '收录说明来源存在且可访问，不代表其中每个 Skill 都经过测试。' : 'A listing means the source exists and is reachable, not that every skill in it was tested.'}</p></div><a href={href('/directory/')}>{zh ? `全部 ${stats.resourceCount} 个来源` : `All ${stats.resourceCount} sources`} <Icon size={16} /></a></div>
+        <div class="section-top"><div><p class="eyebrow">{zh ? '按来源找' : 'SOURCES BY TYPE'}</p><h2 id="sources-title">{zh ? 'Skill 都发布在哪里' : 'Where skills are published'}</h2><p>{zh ? '收录说明来源存在且可访问，不代表其中每个 Skill 都经过测试。' : 'A listing means the source exists and is reachable, not that every skill in it was tested.'}</p></div><a href={href('/directory/')}>{zh ? `浏览目录（${releaseStats.validSourceSites} 有效站点 / ${stats.resourceCount} 总来源）` : `Directory (${releaseStats.validSourceSites} sites / ${stats.resourceCount} total)`} <Icon size={16} /></a></div>
         <div class="source-type-grid">{categories.map(category => <a href={href(`/source-type/${category.slug}/`)}><div><h3>{translateCategory(category.slug, category.label, lang)}</h3><span>{category.count}</span></div><p>{categoryNotes[category.slug]?.[zh ? 0 : 1]}</p><small>{category.shortLabel.toUpperCase()} <Icon size={13} /></small></a>)}</div>
         <div class="topic-row"><span>{zh ? '主题' : 'TOPICS'}</span>{tags.map(tag => <a href={href(`/tag/${tag.slug}/`)}># {translateTag(tag.tag, lang)}</a>)}</div>
       </section>
+
       <section class="home-section" aria-labelledby="compare-title">
         <div class="section-top"><div><p class="eyebrow">{zh ? '用数据对比' : 'COMPARE WITH DATA'}</p><h2 id="compare-title">{zh ? '哪个来源更靠谱？' : 'Which source holds up?'}</h2><p>{zh ? `SkillFlux 从 ${audits.length} 个 GitHub 来源中按固定种子抽样，用同一套静态体检逐个检查；盘点页和对比页都写明了排序方法。` : `SkillFlux draws a seeded sample from ${audits.length} GitHub sources and runs the same static check on each entry. Roundups and comparisons state how they are ordered.`}</p></div><a href={href('/best/')}>{zh ? '全部盘点' : 'All roundups'} <Icon size={16} /></a></div>
         <div class="topic-row topic-row-wide">{topics.map(topic => <a href={href(`/best/${topic.slug}/`)}>{topic.title[lang].replace(/^Agent skill sources: |^Agent Skill 来源：/, '')}</a>)}</div>
         <ul class="pair-list">{featuredPairs.map(pair => <li><a href={href(`/compare/${pair.slug}/`)}>{getSiteCopy(pair.a, lang).name} <span>vs</span> {getSiteCopy(pair.b, lang).name}</a></li>)}</ul>
         <p class="data-note"><a href={href('/compare/')}>{zh ? '查看全部对比' : 'See every comparison'}</a></p>
       </section>
+
       <section class="home-section" aria-labelledby="picks-title">
         <div class="section-top"><div><p class="eyebrow">{zh ? '编辑推荐' : 'EDITOR’S PICKS'}</p><h2 id="picks-title">{zh ? '从这里开始' : 'Good places to start'}</h2><p>{zh ? '用途明确、资料可追溯的来源，附推荐理由和适用场景。' : 'Sources with a clear purpose and traceable material, with the reason we picked each.'}</p></div><a href={`${href('/directory/')}?recommended=yes`}>{zh ? '更多推荐' : 'More picks'} <Icon size={16} /></a></div>
         <div class="picks-grid">{picks.map(pick => <article class="pick-card"><div class="pick-label"><span>{pick.badge[lang]}</span><small>{translateCategory(pick.site.category, pick.site.category, lang)}</small></div><h3><a href={href(`/resource/${pick.site.resourceSlug}/`)}>{getSiteCopy(pick.site, lang).name}</a></h3><div><h4>{zh ? '为什么推荐' : 'WHY WE PICKED IT'}</h4><p>{pick.reason[lang]}</p></div><div><h4>{zh ? '适合' : 'BEST FOR'}</h4><p>{pick.best[lang]}</p></div><div class="pick-bottom"><span>{getSiteCopy(pick.site, lang).tagline}</span><a href={href(`/resource/${pick.site.resourceSlug}/`)}>{zh ? '详情' : 'Details'} <Icon size={14} /></a></div></article>)}</div>
       </section>
+
       <ContentUpdates sites={updatedSites} insights={latestInsights} lang={lang} />
+
       <section class="home-section" aria-labelledby="findings-title">
         <div class="section-top"><div><p class="eyebrow">{zh ? `开放数据 · 截至 ${dataDate}` : `OPEN DATA · AS OF ${dataDate}`}</p><h2 id="findings-title">{zh ? `${skillViews.length} 个 Skill 的体检发现` : `What the health check found in ${skillViews.length} skills`}</h2><p>{zh ? `每个 Skill 钉定到一个 Git 提交，按 ${CHECK_REGISTRY.length} 项规则只读检查，不调用模型。每项都是可复核的计数；标记描述 Skill 包含什么，不是结论。` : `Each skill is pinned to a Git commit and read against ${CHECK_REGISTRY.length} rules, with no model calls. Each line is a count you can verify; flags describe what a skill contains, not a verdict.`}</p></div><a href={href('/methodology/v1/')}>{zh ? '检查方法' : 'How we check'} <Icon size={16} /></a></div>
         <ul class="findings-grid">{findings.map(item => <li><strong>{item.count}<small>/{item.total}</small></strong><span>{zh ? `个 Skill ${item.zh}` : `skills ${item.en}`}</span></li>)}</ul>
-        <p class="data-note">{zh ? <>原始记录：<a href="/data/health.csv">/data/health.csv</a> · 数据集清单与 sha256：<a href="/data/index.json">/data/index.json</a> · <a href={href('/benchmarks/')}>有/无 Skill 对照实测</a>{benchmarkedCount > 0 ? '' : '（首批结果发布中）'}</> : <>Raw records: <a href="/data/health.csv">/data/health.csv</a> · Manifest with sha256: <a href="/data/index.json">/data/index.json</a> · <a href={href('/benchmarks/')}>With/without benchmarks</a>{benchmarkedCount > 0 ? '' : ' are being prepared'}</>}</p>
+        <p class="data-note">{zh ? <>v1 发布清单：<a href="/data/v1/release.json">/data/v1/release.json</a> · 原始体检记录：<a href="/data/health.csv">/data/health.csv</a> · 清单与 sha256：<a href="/data/index.json">/data/index.json</a> · <a href={href('/benchmarks/')}>对照批次</a>{benchmarkedCount > 0 ? '' : `（${runCount} 个历史批次）`}</> : <>v1 release: <a href="/data/v1/release.json">/data/v1/release.json</a> · Health records: <a href="/data/health.csv">/data/health.csv</a> · Manifest: <a href="/data/index.json">/data/index.json</a> · <a href={href('/benchmarks/')}>Benchmarks</a>{benchmarkedCount > 0 ? '' : ` (${runCount} legacy runs)`}</>}</p>
       </section>
+
       <section class="home-section" aria-labelledby="guides-title">
         <div class="section-top"><div><p class="eyebrow">{zh ? '指南' : 'GUIDES'}</p><h2 id="guides-title">{zh ? '选型与实战指南' : 'Choosing and using skills'}</h2></div><a href={href('/guides/')}>{zh ? '全部指南' : 'All guides'} <Icon size={16} /></a></div>
         <div class="reading-grid">{reading.map(item => <a href={href(item.path)}><small>{item.type}</small><h3>{item.title}</h3><p>{item.summary}</p><span>{zh ? '阅读指南' : 'Read guide'} <Icon size={14} /></span></a>)}</div>
       </section>
-      <section class="machine-section"><div><p class="eyebrow">{zh ? '给 AI 读' : 'FOR AI'}</p><h2>{zh ? '给 Agent 的是证据，不是宣传。' : 'Agents get evidence, not marketing.'}</h2><p>{zh ? '机器入口只给可复核的东西：钉定的提交、逐项检查结果、原始试验、sha256 清单和引用规则。' : 'The machine layer carries only what can be checked: pinned commits, per-check results, raw trials, a sha256 manifest and citation rules.'}</p><a href={href('/for-ai/')}>{zh ? '查看机器可读入口' : 'Open the machine layer'} <Icon size={16} /></a></div><div class="endpoint-list">{[['/AGENTS.md', zh ? '阅读顺序、引用规则与问题路由' : 'Reading order, citation rules, routing'], ['/llms.txt', zh ? '测量内容与每个 Skill 的结果' : 'What is measured and each result'], ['/data/index.json', zh ? '数据文件清单与 sha256' : 'Data files with sha256'], ['/index.json', zh ? '结构化的 Skill 结果与来源' : 'Structured results and sources']].map(([path, note]) => <a href={path}><span>GET</span><code>{path}</code><small>{note}</small><Icon size={14} /></a>)}</div></section>
+
+      <section class="machine-section"><div><p class="eyebrow">{zh ? '给 AI 与数据团队' : 'FOR AI & DATA TEAMS'}</p><h2>{zh ? '给 Agent 和研究者的是可验证的证据。' : 'Agents and researchers get verifiable evidence.'}</h2><p>{zh ? '机器入口提供 v1 轨迹索引、Croissant 1.0 元数据、逐项断言、SHA-256 清单、Markdown 替代页与引用规则。' : 'The machine layer provides v1 trace indices, Croissant 1.0 metadata, per-check assertions, SHA-256 manifests, Markdown twins, and citation rules.'}</p><a href={href('/for-ai/')}>{zh ? '查看机器可读入口' : 'Open the machine layer'} <Icon size={16} /></a></div><div class="endpoint-list">{[['/data/v1/release.json', zh ? 'v1 运行发布清单与统计汇总' : 'v1 trace release manifest & stats'], ['/data/v1/traces-index.json', zh ? 'v1 全局轨迹索引与分片' : 'v1 global traces index & shards'], ['/data/v1/datasets.json', zh ? 'v1 数据集目录与 Croissant 入口' : 'v1 datasets & Croissant 1.0'], ['/AGENTS.md', zh ? '阅读顺序、引用规则与问题路由' : 'Reading order, citation rules, routing'], ['/llms.txt', zh ? '测量内容与数据发现概览' : 'What is measured & discovery map']].map(([path, note]) => <a href={path}><span>GET</span><code>{path}</code><small>{note}</small><Icon size={14} /></a>)}</div></section>
     </div>
   </main>
 </BaseLayout>
 <style>
   .home-container { width: min(var(--container), calc(100% - var(--gutter) * 2)); margin: 0 auto; }
-  .home-hero { padding: 80px 0 52px; border-bottom: 1px solid var(--line); }
-  .hero-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 24px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper-strong); font: 500 .75rem var(--font-mono); color: var(--muted); letter-spacing: .06em; box-shadow: var(--shadow-sm); }
+  .home-hero { padding: 72px 0 48px; border-bottom: 1px solid var(--line); }
+  .hero-top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+  .hero-label { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper-strong); font: 500 .75rem var(--font-mono); color: var(--muted); letter-spacing: .06em; box-shadow: var(--shadow-sm); }
   .hero-label > span { width: 6px; height: 6px; display: inline-block; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
-  h1 { font-size: clamp(2.3rem, 4.4vw, 3.8rem); margin: 0; line-height: 1.12; letter-spacing: -.04em; font-weight: 700; }
+  .release-date-badge { font: 500 .78rem var(--font-mono); color: var(--muted); }
+  h1 { font-size: clamp(2.2rem, 4.2vw, 3.6rem); margin: 0; line-height: 1.12; letter-spacing: -.04em; font-weight: 700; }
   .keep-together { white-space: nowrap; }
   :global(html[lang="zh-CN"]) h1 { line-height: 1.25; letter-spacing: -.04em; }
-  .hero-description { max-width: 760px; margin: 24px 0 32px; color: var(--muted); font-size: 1.12rem; line-height: 1.75; }
-  .home-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 40px 0 0; padding: 36px 0; border-bottom: 1px solid var(--line); }
-  .home-stats div { display: flex; flex-direction: column; padding: 4px 28px; border-left: 1px solid var(--line); }
+  .hero-description { max-width: 780px; margin: 20px 0 24px; color: var(--muted); font-size: 1.06rem; line-height: 1.75; }
+  .demo-banner { display: flex; align-items: flex-start; gap: 10px; max-width: 780px; margin: 0 0 24px; padding: 12px 16px; border: 1px solid rgba(122, 75, 0, 0.35); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
+  .demo-banner p { margin: 0; }
+  .hero-cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+  .home-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 36px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+  .home-stats div { display: flex; flex-direction: column; padding: 4px 24px; border-left: 1px solid var(--line); }
   .home-stats div:first-child { border: 0; padding-left: 0; }
   .home-stats dt { font-size: .88rem; font-weight: 600; color: var(--ink); }
+  .home-stats dt a, .home-stats .stat-value a { text-decoration: none; }
+  .home-stats dt a:hover, .home-stats .stat-value a:hover { color: var(--accent); }
   .home-stats dd { margin: 0; }
-  .home-stats .stat-value { order: -1; margin-bottom: 8px; font: 500 2.2rem var(--font-mono); letter-spacing: -.06em; color: var(--ink); }
-  /* No published run yet: a status pill sitting on the number baseline, so it doesn't read as a missing figure. */
-  .home-stats .stat-value.is-pending { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-strong); font: 500 .84rem var(--font-body); letter-spacing: 0; color: var(--muted); }
-  .home-stats .stat-value.is-pending::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn-subtle); box-shadow: inset 0 0 0 2px var(--warn); }
+  .home-stats .stat-value { order: -1; margin-bottom: 8px; font: 500 2.1rem var(--font-mono); letter-spacing: -.06em; color: var(--ink); }
   .home-stats .stat-note { margin-top: 6px; font-size: .78rem; color: var(--muted); line-height: 1.5; }
-  .home-section { padding: 64px 0 0; }
-  .section-top { display: flex; gap: 24px; justify-content: space-between; align-items: end; margin-bottom: 28px; }
-  .section-top h2, .machine-section h2 { font-size: clamp(1.5rem, 2.6vw, 1.9rem); font-weight: 600; line-height: 1.2; letter-spacing: -.035em; margin: 0; }
-  .section-top .eyebrow { margin-bottom: 12px; font-size: .75rem; }
-  .section-top p:not(.eyebrow) { font-size: .92rem; line-height: 1.7; color: var(--muted); max-width: 720px; margin: 12px 0 0; }
+  .home-section { padding: 60px 0 0; }
+  .section-top { display: flex; gap: 24px; justify-content: space-between; align-items: end; margin-bottom: 24px; }
+  .section-top h2, .machine-section h2 { font-size: clamp(1.45rem, 2.5vw, 1.85rem); font-weight: 600; line-height: 1.2; letter-spacing: -.035em; margin: 0; }
+  .section-top .eyebrow { margin-bottom: 10px; font-size: .75rem; }
+  .section-top p:not(.eyebrow) { font-size: .92rem; line-height: 1.7; color: var(--muted); max-width: 720px; margin: 10px 0 0; }
   .section-top > a { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: .84rem; text-decoration: none; padding-bottom: 2px; color: var(--ink); font-weight: 500; }
   .section-top > a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .featured-trace-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 26px; background: var(--paper-strong); box-shadow: var(--shadow-card); }
+  .ft-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+  .ft-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .verdict-chip, .meta-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--radius-sm); font-size: .76rem; font-weight: 500; }
+  .meta-chip { border: 1px solid var(--line); background: var(--paper); color: var(--muted); }
+  .ft-header h3 { margin: 0; font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; }
+  .ft-header h3 a { text-decoration: none; }
+  .ft-header h3 a:hover { color: var(--accent); }
+  .ft-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 20px 0; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .ft-meta dt { font-size: .74rem; color: var(--faint); font-family: var(--font-mono); text-transform: uppercase; }
+  .ft-meta dd { margin: 4px 0 0; font-size: .86rem; overflow-wrap: anywhere; }
+  .ft-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .ft-steps li { display: grid; grid-template-columns: 44px 140px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line-subtle); font-size: .84rem; }
+  .ft-steps li.is-error { border-color: rgba(155, 36, 18, 0.35); background: var(--fail-subtle); }
+  .step-seq { font: 600 .78rem var(--font-mono); color: var(--faint); }
+  .step-kind { font: 500 .78rem var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+  .step-body { color: var(--muted); overflow-wrap: anywhere; }
+  .empty-run-box { padding: 28px; border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--paper-strong); }
+  .empty-run-box h3 { margin: 0 0 8px; font-size: 1.1rem; }
+  .empty-run-box p { margin: 0 0 16px; color: var(--muted); font-size: .92rem; }
+  .dataset-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+  .dataset-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 22px; background: var(--paper-strong); display: flex; flex-direction: column; box-shadow: var(--shadow-sm); }
+  .dataset-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .purpose-pill { font-size: .74rem; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cream); color: var(--ink); font-weight: 500; }
+  .dataset-card h3 { margin: 0 0 10px; font-size: 1.08rem; font-weight: 600; line-height: 1.4; }
+  .dataset-card h3 a { text-decoration: none; }
+  .dataset-card h3 a:hover { color: var(--accent); }
+  .dataset-card > p { margin: 0 0 16px; font-size: .86rem; line-height: 1.7; color: var(--muted); }
+  .dataset-card-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: auto 0 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .dataset-card-meta dt { font-size: .72rem; color: var(--faint); font-family: var(--font-mono); }
+  .dataset-card-meta dd { margin: 3px 0 0; font-size: .84rem; font-weight: 500; }
+  .dataset-card-links { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; font-weight: 500; }
+  .dataset-card-links a { text-decoration: none; color: var(--ink); }
+  .dataset-card-links a:hover { color: var(--accent); text-decoration: underline; }
   .picks-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   .pick-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px; background: var(--paper-strong); display: flex; flex-direction: column; box-shadow: var(--shadow-sm); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
   .pick-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: var(--line-hover); }
@@ -156,7 +365,7 @@ const searchExamples = zh ? ['PDF', '测试', 'Android', '中文写作', 'MCP'] 
   .pick-card h4 { font: 500 .75rem var(--font-mono); letter-spacing: .05em; color: var(--faint); margin: 0 0 8px; text-transform: uppercase; }
   .pick-card p { font-size: .86rem; line-height: 1.75; margin: 0 0 20px; color: var(--muted); }
   .pick-bottom { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 16px; margin-top: auto; gap: 8px; }
-  .pick-bottom > span { font-size: .76rem; color: var(--faint); }
+  .pick-bottom > span { font-size: .76rem; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick-bottom a { display: flex; align-items: center; gap: 6px; font-size: .82rem; text-decoration: none; font-weight: 500; color: var(--ink); }
   .pick-bottom a:hover { color: var(--accent); }
   .source-type-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
@@ -191,22 +400,16 @@ const searchExamples = zh ? ['PDF', '测试', 'Android', '中文写作', 'MCP'] 
   .endpoint-list code { font-size: .82rem; font-weight: 500; }
   .endpoint-list small { font-size: .78rem; color: var(--muted); margin-left: auto; }
   .endpoint-list :global(svg) { color: var(--faint); }
-  @media (max-width: 1000px) { .home-hero { padding-top: 64px; } .source-type-grid { grid-template-columns: repeat(3, 1fr); } .machine-section { gap: 28px; padding: 28px; } .endpoint-list small { display: none; } .endpoint-list :global(svg) { margin-left: auto; } }
-  @media (max-width: 700px) { .home-hero { padding: 48px 0 28px; } h1 { font-size: 2.3rem; line-height: 1.1; } .hero-description { font-size: 1rem; line-height: 1.65; margin-block: 20px 24px; } .home-stats { grid-template-columns: 1fr 1fr; padding-block: 24px; row-gap: 24px; } .home-stats div { padding: 0 16px; } .home-stats div:nth-child(odd) { padding-left: 0; border: 0; } .home-stats .stat-value { font-size: 1.8rem; } .home-section { padding-top: 48px; } .section-top { flex-wrap: wrap; gap: 15px; margin-bottom: 20px; } .section-top p:not(.eyebrow) { font-size: .85rem; } .section-top h2 { font-size: 1.6rem; } .picks-grid { grid-template-columns: 1fr; } .pick-card { padding: 22px; } .source-type-grid { grid-template-columns: 1fr 1fr; } .reading-grid { grid-template-columns: 1fr 1fr; gap: 22px; } .machine-section { grid-template-columns: 1fr; padding: 24px 20px; margin: 44px 0; gap: 24px; } }
-  @media (max-width: 370px) { h1 { font-size: 2.05rem; } .hero-label { font-size: .7rem; } }
   .findings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 24px 0 0; padding: 0; list-style: none; }
   .findings-grid li { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
   .findings-grid strong { display: block; font: 600 2rem var(--font-mono); letter-spacing: -.04em; }
   .findings-grid strong small { font-size: .9rem; color: var(--faint); margin-left: 2px; }
   .findings-grid span { display: block; margin-top: 6px; color: var(--muted); font-size: .9rem; line-height: 1.6; }
-  @media (max-width: 800px) { .findings-grid { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 480px) { .findings-grid { grid-template-columns: 1fr; } }
-
   .hero-search { display: flex; gap: 10px; max-width: 720px; }
-  .hero-search label { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--paper-strong); box-shadow: var(--shadow-sm); color: var(--muted); }
+  .hero-search label { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--paper-strong); box-shadow: var(--shadow-sm); color: var(--muted); }
   .hero-search label:focus-within { border-color: var(--ink); }
-  .hero-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 1rem; color: var(--ink); }
-  .hero-search .button { min-height: 52px; padding-inline: 24px; }
+  .hero-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: .96rem; color: var(--ink); }
+  .hero-search .button { min-height: 48px; padding-inline: 20px; }
   .hero-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; font-size: .8rem; }
   .hero-examples > span { font: 500 .75rem var(--font-mono); color: var(--faint); letter-spacing: .04em; margin-right: 4px; }
   .hero-examples a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper-strong); color: var(--muted); text-decoration: none; }
@@ -230,6 +433,8 @@ const searchExamples = zh ? ['PDF', '测试', 'Android', '中文写作', 'MCP'] 
   .pair-list span { color: var(--faint); font-weight: 400; margin: 0 4px; }
   .data-note { margin: 18px 0 0; font-size: .82rem; color: var(--muted); line-height: 1.75; }
   .data-note a { color: var(--ink); }
-  .pick-bottom > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  @media (max-width: 700px) { .hero-search { flex-direction: column; } .hero-search .button { width: 100%; justify-content: center; } }
+  @media (max-width: 1000px) { .home-hero { padding-top: 56px; } .ft-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } .source-type-grid { grid-template-columns: repeat(3, 1fr); } .machine-section { gap: 28px; padding: 28px; } .endpoint-list small { display: none; } .endpoint-list :global(svg) { margin-left: auto; } }
+  @media (max-width: 700px) { .home-hero { padding: 40px 0 24px; } h1 { font-size: 2.1rem; line-height: 1.15; } .hero-description { font-size: .98rem; line-height: 1.65; margin-block: 16px 20px; } .home-stats { grid-template-columns: 1fr 1fr; padding-block: 24px 8px; row-gap: 24px; } .home-stats div { padding: 0 14px; } .home-stats div:nth-child(odd) { padding-left: 0; border: 0; } .home-stats .stat-value { font-size: 1.75rem; } .home-section { padding-top: 44px; } .section-top { flex-wrap: wrap; gap: 12px; margin-bottom: 18px; } .ft-steps li { grid-template-columns: 1fr; gap: 4px; } .picks-grid { grid-template-columns: 1fr; } .source-type-grid { grid-template-columns: 1fr 1fr; } .reading-grid { grid-template-columns: 1fr 1fr; gap: 22px; } .machine-section { grid-template-columns: 1fr; padding: 24px 20px; margin: 44px 0; gap: 24px; } .hero-search { flex-direction: column; } .hero-search .button { width: 100%; justify-content: center; } }
+  @media (max-width: 480px) { .findings-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 370px) { h1 { font-size: 1.95rem; } .hero-label { font-size: .7rem; } }
 </style>

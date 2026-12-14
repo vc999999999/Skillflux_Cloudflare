@@ -1,0 +1,18 @@
+---
+import DatasetVersionPage from "../../../../components/DatasetVersionPage.astro";
+import { langStaticPaths } from "../../../../lib/i18n";
+import { getDatasetVersions } from "../../../../lib/releases";
+
+export function getStaticPaths() {
+  const versions = getDatasetVersions();
+  return langStaticPaths().flatMap(({ params, props }) =>
+    versions.map(dataset => ({
+      params: { ...params, slug: dataset.slug, version: dataset.version },
+      props: { ...props, dataset },
+    }))
+  );
+}
+
+const { dataset, lang } = Astro.props;
+---
+<DatasetVersionPage dataset={dataset} lang={lang} />

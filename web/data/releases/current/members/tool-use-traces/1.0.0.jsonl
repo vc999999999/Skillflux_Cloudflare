@@ -1,0 +1,5 @@
+{"sample_id":"sample-tu-001a","trace_id":"demo-trace-001","split":"train","task_id":"monthly-sales-rollup","note":"Initial formula generation and #REF! detection turn"}
+{"sample_id":"sample-tu-001b","trace_id":"demo-trace-001","split":"train","task_id":"monthly-sales-rollup","note":"Recovery edit and final LibreOffice verification turn"}
+{"sample_id":"sample-tu-002","trace_id":"demo-trace-002","split":"eval","task_id":"monthly-sales-rollup","note":"Paired without-skill baseline run"}
+{"sample_id":"sample-tu-004","trace_id":"demo-trace-004","split":"eval","task_id":"security-log-sanitize","note":"Truncated tool output and untrusted text handling"}
+{"sample_id":"sample-tu-005","trace_id":"demo-trace-005","split":"train","task_id":"parallel-repo-lint","note":"Parallel out-of-order tool call pairing"}

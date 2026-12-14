@@ -12,6 +12,8 @@ import { getSourceAudit, getSourceAudits } from './source-audits';
 import { scorecard } from './source-audit-data';
 import { alternativesFor, pct, rankSites, sampleScore } from './source-compare';
 import { USE_CASES } from './use-cases';
+import type { DatasetVersion, MemberRow, ReleaseMode, TraceEvent, TraceRecord } from './release-schema';
+import { buildTimelinePairs } from './releases';
 
 // Skill categories map onto the use cases sources are tagged with.
 const CATEGORY_TASK: Record<string, string> = {
@@ -242,6 +244,110 @@ export function sourceMarkdown(site: Site): string {
     `Page: ${entry.page}`,
     '',
     ...bullet(AGENT_RULES),
+    '',
+  ].join('\n');
+}
+
+export function traceMarkdown(
+  trace: TraceRecord,
+  events: TraceEvent[],
+  datasets: DatasetVersion[],
+  dataMode: ReleaseMode
+): string {
+  const timeline = buildTimelinePairs(events);
+  const lines = [
+    `# Trace ${trace.trace_id}: ${trace.task.title}`,
+    '',
+    `> data_mode: ${dataMode} | execution: ${trace.execution} | verification: ${trace.verification.verdict} | arm: ${trace.arm} | skill.usage: ${trace.skill.usage}`,
+    '',
+    '## Overview',
+    '',
+    `- Trace ID: ${trace.trace_id}`,
+    `- Batch: ${trace.batch_id}`,
+    `- Source ID: ${trace.source_id ?? 'unattributed'}`,
+    `- Task: ${trace.task.id} (v${trace.task.version}, category=${trace.task.category}, synthetic=${trace.task.synthetic})`,
+    `- Skill: ${trace.skill.id} (revision=${trace.skill.revision ?? 'null'}, usage=${trace.skill.usage})`,
+    `- Agent: ${trace.agent.name} (${trace.agent.version ?? 'null'})`,
+    `- Model: ${trace.model.name} (${trace.model.version ?? 'null'})`,
+    `- Duration: ${trace.duration_ms !== null ? `${trace.duration_ms} ms` : 'null'} · Tokens: ${trace.tokens_total ?? 'null'} · Cost USD: ${trace.cost_usd ?? 'null'}`,
+    `- Coverage: ${trace.coverage.level} (missing: ${trace.coverage.missing.join(', ') || 'none'}; redacted: ${trace.coverage.redacted.join(', ') || 'none'})`,
+    '',
+    '## Verification',
+    '',
+    `- Grader: ${trace.verification.grader ?? 'ungraded'}`,
+    `- Verdict: ${trace.verification.verdict}`,
+    ...(trace.verification.checks.length
+      ? trace.verification.checks.map(c => `- [${c.passed ? 'PASS' : 'FAIL'}] ${c.name}: expected=${c.expected ?? '—'}, actual=${c.actual ?? '—'}${c.reason ? ` (${c.reason})` : ''}`)
+      : ['- No assertion checks recorded.']),
+    '',
+    '## Execution Timeline',
+    '',
+    ...(trace.coverage.level === 'summary' || timeline.length === 0
+      ? [trace.summary_note ?? 'Summary-only trace: step-level events were not published.']
+      : timeline.map(entry => {
+          const ev = entry.event;
+          const pairLabel = entry.pairStatus === 'paired' ? ` [paired seq=${entry.pairedSeq}]`
+            : entry.pairStatus === 'unpaired_call' ? ' [UNPAIRED CALL]'
+              : entry.pairStatus === 'orphan_result' ? ' [ORPHAN RESULT]' : '';
+          const output = entry.displayOutput !== null
+            ? entry.displayOutput.replace(/\s+/g, ' ').slice(0, 240)
+            : ev.visibility === 'redacted' ? '[REDACTED]' : ev.visibility === 'raw_only' ? '[MODEL-VISIBLE UNKNOWN; RAW NOT SHOWN BY DEFAULT]' : '';
+          return `- seq=${ev.seq} (${ev.type}${ev.tool_name ? `:${ev.tool_name}` : ''}${ev.call_id ? ` call_id=${ev.call_id}` : ''})${pairLabel}${ev.truncated ? ' [TRUNCATED]' : ''}${output ? `: ${output}` : ''}`;
+        })),
+    '',
+    '## Datasets & Evidence',
+    '',
+    `- HTML page: ${absoluteUrl(`/traces/${trace.trace_id}/`)}`,
+    `- JSON record: ${absoluteUrl(`/data/v1/traces/${trace.trace_id}.json`)}`,
+    ...datasets.map(ds => `- Dataset: ${ds.slug}@${ds.version} (${ds.status}) — ${absoluteUrl(`/datasets/${ds.slug}/${ds.version}/`)}`),
+    '',
+  ];
+  return lines.join('\n');
+}
+
+export function datasetVersionMarkdown(
+  dataset: DatasetVersion,
+  members: MemberRow[],
+  dataMode: ReleaseMode
+): string {
+  const versionUrl = absoluteUrl(`/datasets/${dataset.slug}/${dataset.version}/`);
+  const croissantUrl = absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/croissant.json`);
+  return [
+    `# ${dataset.title} (${dataset.slug} v${dataset.version})`,
+    '',
+    `> ${dataset.description}`,
+    '',
+    `- data_mode: ${dataMode}`,
+    `- Status: ${dataset.status}`,
+    `- Purpose: ${dataset.purpose}`,
+    `- Published: ${dataset.published_at}`,
+    `- License: ${dataset.license_name ?? dataset.license} (${dataset.license})`,
+    `- Sample count: ${dataset.sample_count}`,
+    `- Dedup policy: ${dataset.dedup_policy}`,
+    `- Filter rules: ${dataset.filter_rules}`,
+    '',
+    '## Allowed Uses',
+    '',
+    ...dataset.allowed_uses.map(u => `- ${u.use}: ${u.allowed ? 'ALLOWED' : 'NOT ALLOWED'}${u.note ? ` (${u.note})` : ''}`),
+    '',
+    '## Known Biases',
+    '',
+    ...bullet(dataset.known_biases),
+    '',
+    '## Files & Machine Endpoints',
+    '',
+    `- Data Card (HTML): ${versionUrl}`,
+    ...(dataset.status !== 'withdrawn'
+      ? [
+          `- Croissant 1.0 JSON-LD: ${croissantUrl}`,
+          `- Lineage members (JSONL): ${absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/members.jsonl`)}`,
+          ...dataset.files.filter(f => f.authorized !== false).map(f => `- Download (${f.format}, ${f.bytes} bytes, sha256=${f.sha256}): ${absoluteUrl(f.url)}`),
+        ]
+      : [`- Withdrawn: ${dataset.withdrawn_reason ?? 'Dataset withdrawn; downloadable files removed.'}`]),
+    '',
+    '## Sample-to-Trace Lineage (first 20)',
+    '',
+    ...members.slice(0, 20).map(m => `- ${m.sample_id} -> ${m.trace_id} (${absoluteUrl(`/traces/${m.trace_id}/`)})`),
     '',
   ].join('\n');
 }

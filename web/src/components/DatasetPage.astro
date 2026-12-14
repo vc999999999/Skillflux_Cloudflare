@@ -1,12 +1,14 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHeader from "./PageHeader.astro";
+import Icon from "./Icon.astro";
 import { SITE } from "../config";
 import { contactMailto } from "../lib/contact";
-import { absoluteUrl } from "../lib/content";
+import { absoluteUrl, getSites } from "../lib/content";
 import { localizePath, type Language } from "../lib/i18n";
 import { DATASET, datasetModified, getDatasetFiles } from "../lib/dataset";
 import { getIndexableSkillViews, getRuns } from "../lib/skills";
+import { computeReleaseStats, getDatasetGroups, getReleaseBundle } from "../lib/releases";
 
 type Props = { lang: Language };
 const { lang } = Astro.props;
@@ -14,28 +16,94 @@ const zh = lang === "zh";
 const t = (en: string, cn: string) => zh ? cn : en;
 const path = localizePath("/data/", lang);
 const files = getDatasetFiles();
-const manifest = JSON.parse(files.find(file => file.path === "index.json")!.body) as { files: Array<{ path: string; url: string; contentType: string; bytes: number; sha256: string; description: string }> };
-const topLevel = manifest.files.filter(file => !/^\/data\/(?:skills|runs|schema)\//.test(file.path));
-const schemas = manifest.files.filter(file => file.path.startsWith("/data/schema/"));
+const manifest = JSON.parse(files.find(file => file.path === "index.json")!.body) as {
+  files: Array<{ path: string; url: string; contentType: string; bytes: number; sha256: string; description: string }>;
+};
+const legacyTopLevel = manifest.files.filter(file =>
+  !/^\/data\/(?:skills|runs|schema|source-audits|v1)\//.test(file.path)
+);
+const legacySchemas = manifest.files.filter(file => file.path.startsWith("/data/schema/"));
+const v1Schemas = manifest.files.filter(file => file.path.startsWith("/data/v1/schema/"));
 const views = getIndexableSkillViews();
 const runs = getRuns();
 const modified = datasetModified();
-const title = t("SkillFlux open dataset: agent skill health checks and benchmarks", "SkillFlux 开放数据集：Agent Skill 体检与实测");
+
+const bundle = getReleaseBundle();
+const stats = computeReleaseStats({
+  traces: bundle.traces,
+  datasets: bundle.datasets,
+  membersByDataset: bundle.membersByDataset,
+  sites: getSites(),
+});
+const isDemo = bundle.manifest.data_mode === "demo";
+const datasetGroups = getDatasetGroups();
+
+const purposeOrder = ["tool_use", "error_recovery", "success_exemplars", "paired_comparison"] as const;
+const purposeMeta: Record<string, { en: string; zh: string; descEn: string; descZh: string }> = {
+  tool_use: {
+    en: "Tool-use execution traces",
+    zh: "工具调用轨迹数据集",
+    descEn: "Multi-step tool calls, argument inspection, truncation annotations, and paired arm trials.",
+    descZh: "多步工具调用、参数核验、输出截断标记与配对实验组运行记录。",
+  },
+  error_recovery: {
+    en: "Error recovery & diagnostics",
+    zh: "纠错恢复与失败诊断数据集",
+    descEn: "Trajectories containing tool errors, self-correction steps, or deterministic failure assertions.",
+    descZh: "记录工具报错后的自我纠错过程或确定性验证失败原因的轨迹集合。",
+  },
+  success_exemplars: {
+    en: "Verified success exemplars",
+    zh: "已验证成功示范集",
+    descEn: "Runs passing independent deterministic checks.",
+    descZh: "通过独立确定性验证的高质量示范轨迹。",
+  },
+  paired_comparison: {
+    en: "Controlled with/without comparisons",
+    zh: "有/无 Skill 对照评测集",
+    descEn: "Matched pairs isolating the effect of a skill.",
+    descZh: "严格控制变量的有/无 Skill 对照运行记录。",
+  },
+};
+
+const activePurposeGroups = purposeOrder
+  .map(purpose => ({
+    purpose,
+    meta: purposeMeta[purpose]!,
+    groups: datasetGroups.filter(g => g.latest.purpose === purpose && g.latest.status !== "withdrawn"),
+  }))
+  .filter(entry => entry.groups.length > 0);
+
+const title = t("SkillFlux Open Datasets: Execution Traces, Benchmarks & Static Checks", "SkillFlux 开放数据集：运行轨迹、对照实测与静态体检");
 const description = t(
-  `Download SkillFlux's measurements of ${views.length} agent skills as JSON or CSV under CC BY 4.0: pinned commits, licenses, ${files.length} files with sha256 checksums, and benchmark trials when available.`,
-  `以 CC BY 4.0 下载 SkillFlux 对 ${views.length} 个 Agent Skill 的测量数据（JSON 或 CSV）：钉定提交、许可证、带 sha256 校验的 ${files.length} 个文件，以及已有的实测试验数据。`
+  `Download v1 skill execution trace datasets (${stats.downloadableDatasets} datasets, ${stats.trainingSamples} samples) with Croissant 1.0 metadata and SHA-256 checksums, plus ${views.length} static health-checked skills.`,
+  `下载带 Croissant 1.0 元数据与 SHA-256 校验的 v1 Skill 运行轨迹数据集（${stats.downloadableDatasets} 个数据集、${stats.trainingSamples} 条训练样本），以及 ${views.length} 个 Skill 的静态体检记录。`
 );
-const dictionary: Array<[string, string, string]> = [
-  ["id", t("Stable SkillFlux id: owner-repo-skill.", "SkillFlux 稳定 id：owner-repo-skill。"), "string"],
-  ["commitSha", t("Git commit the data describes.", "数据对应的 Git 提交。"), "string (40 hex)"],
-  ["licenseSpdx", t("SPDX id detected at that commit; empty when the skill has its own license file.", "该提交中检测到的 SPDX 许可证；Skill 有单独许可证文件时为空。"), "string | null"],
-  ["healthPass / healthWarn / healthFail", t("Counts of static checks by result.", "按结果统计的静态检查项数量。"), "integer"],
-  ["flags", t("Descriptive flags such as executes-code or network-calls.", "描述性标记，例如 executes-code、network-calls。"), "string[]"],
-  ["passRateWith / passRateWithout", t("Pooled pass rate in the latest published run, per arm.", "最近一次发布批次中两组的汇总通过率。"), "0–1 | null"],
-  ["passRateDelta", t("With minus without.", "装 Skill 组减去不装组。"), "−1–1 | null"],
-  ["verdict", t("improves, hurts or no-detectable-difference, from the 95% Newcombe interval.", "依据 95% Newcombe 区间给出：improves、hurts 或 no-detectable-difference。"), "string | null"],
+
+const allDistributions = [
+  ...legacyTopLevel.map(file => ({ "@type": "DataDownload", encodingFormat: file.contentType, contentUrl: file.url, name: file.path })),
+  { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: absoluteUrl("/data/v1/release.json"), name: "/data/v1/release.json" },
+  { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: absoluteUrl("/data/v1/datasets.json"), name: "/data/v1/datasets.json" },
 ];
+
 const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "DataCatalog",
+    name: t("SkillFlux Open Data Catalog", "SkillFlux 开放数据目录"),
+    description,
+    url: absoluteUrl(path),
+    dateModified: modified,
+    publisher: { "@type": "Organization", name: SITE.name, url: SITE.url },
+    dataset: datasetGroups.filter(g => g.latest.status !== "withdrawn").map(g => ({
+      "@type": "Dataset",
+      name: g.latest.title,
+      description: g.latest.description,
+      version: g.latest.version,
+      license: g.latest.license,
+      url: absoluteUrl(localizePath(`/datasets/${g.slug}/${g.latest.version}/`, lang)),
+    })),
+  },
   {
     "@context": "https://schema.org", "@type": "Dataset", name: DATASET.name, description,
     url: absoluteUrl(path), identifier: absoluteUrl("/data/index.json"), version: DATASET.version,
@@ -43,63 +111,147 @@ const jsonLd = [
     creator: { "@type": "Organization", name: SITE.name, url: SITE.url },
     publisher: { "@type": "Organization", name: SITE.name, url: SITE.url },
     datePublished: "2026-10-29", dateModified: modified,
-    keywords: ["agent skills", "Claude Code", "SKILL.md", "benchmark", "LLM evaluation"],
-    measurementTechnique: ["Static analysis of SKILL.md packages at a pinned Git commit", "Controlled with/without-skill comparison in Claude Code headless mode"],
-    variableMeasured: ["static health check results", "license", "pass rate with skill", "pass rate without skill", "skill invocation rate", "median cost per run", "median duration"],
-    distribution: topLevel.map(file => ({ "@type": "DataDownload", encodingFormat: file.contentType, contentUrl: file.url, name: file.path })),
+    keywords: ["agent skills", "execution traces", "Croissant 1.0", "SKILL.md", "LLM evaluation"],
+    distribution: allDistributions,
   },
   { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
     { "@type": "ListItem", position: 1, name: t("Home", "首页"), item: absoluteUrl(localizePath("/", lang)) },
-    { "@type": "ListItem", position: 2, name: t("Data", "数据"), item: absoluteUrl(path) },
+    { "@type": "ListItem", position: 2, name: t("Datasets", "数据集"), item: absoluteUrl(path) },
   ] },
 ];
 const kb = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={path} jsonLd={jsonLd}>
   <main id="main-content" class="page-shell">
-    <PageHeader title={title} lede={description} breadcrumb={[{ label: t("Home", "首页"), href: localizePath("/", lang) }, { label: t("Data", "数据") }]}>
-      <Fragment slot="eyebrow">{t("OPEN DATA · CC BY 4.0", "开放数据 · CC BY 4.0")}</Fragment>
-      <p class="page-meta">{t("Updated", "更新于")} <time datetime={modified}>{modified}</time> · {views.length} {t("skills", "个 Skill")} · {runs.length} {t("benchmark runs", "个测试批次")} · <a href={localizePath("/methodology/v1/", lang)}>{t("Methodology v1", "方法论 v1")}</a></p>
+    <PageHeader title={title} lede={description} breadcrumb={[{ label: t("Home", "首页"), href: localizePath("/", lang) }, { label: t("Datasets", "数据集") }]}>
+      <Fragment slot="eyebrow">{t("OPEN DATA · V1 TRACES & LEGACY HEALTH", "开放数据 · V1 运行轨迹与历史体检")}</Fragment>
+      <p class="page-meta">
+        {t("Updated", "更新于")} <time datetime={modified}>{modified}</time> ·
+        {stats.publicRuns} {t("unique traces", "次唯一运行")} ·
+        {stats.trainingSamples} {t("training samples", "条训练样本")} ·
+        {stats.downloadableDatasets} {t("v1 datasets", "个 v1 数据集")} ·
+        {views.length} {t("static skill checks", "个静态体检")} ·
+        <a href={localizePath("/methodology/v1/", lang)}>{t("Methodology v1", "方法说明 v1")}</a>
+      </p>
     </PageHeader>
+
+    {isDemo && (
+      <div class="demo-alert" role="note">
+        <Icon name="alert" size={16} />
+        <p><strong>{t('Demo Release Active (data_mode="demo"):', '演示发布包生效中（data_mode="demo"）：')}</strong> {t('v1 trace datasets below are structural demo fixtures. Replace via `npm run release:import` when production traces are ready.', '下方 v1 轨迹数据集当前为结构化演示夹具，拿到真实运行数据后可通过 `npm run release:import` 一键替换上线。')}</p>
+      </div>
+    )}
+
     <div class="detail-grid">
       <article>
-        <section class="prose-block">
-          <h2>{t("Files", "文件")}</h2>
-          <p>{t("Static files, regenerated on every site build from the same data as the pages. /data/index.json lists every file with its size and sha256.", "静态文件，每次网站构建时用与页面相同的数据重新生成。/data/index.json 列出每个文件的大小和 sha256。")}</p>
+        <section class="prose-block" id="trace-datasets">
+          <h2>{t("1. v1 Skill Execution Trace Datasets", "1. v1 Skill 运行轨迹数据集（按用途分组）")}</h2>
+          <p>{t("Grouped by training and evaluation purpose. Each version ships an immutable Data Card, sample-to-trace lineage, SHA-256 checksums, and MLCommons Croissant 1.0 JSON-LD.", "按研究与训练用途分组。每个固定版本均提供完整 Data Card、样本到轨迹血缘、SHA-256 校验值与 MLCommons Croissant 1.0 元数据。")}</p>
+
+          {activePurposeGroups.length > 0 ? (
+            <div class="purpose-groups">
+              {activePurposeGroups.map(({ meta, groups }) => (
+                <section class="purpose-section">
+                  <h3>{zh ? meta.zh : meta.en}</h3>
+                  <p class="purpose-desc">{zh ? meta.descZh : meta.descEn}</p>
+                  <div class="v1-ds-grid">
+                    {groups.map(({ slug, latest, versions }) => (
+                      <article class="v1-ds-card">
+                        <div class="ds-head">
+                          <a class="ds-title" href={localizePath(`/datasets/${slug}/${latest.version}/`, lang)}>{zh ? (latest.title_zh ?? latest.title) : latest.title}</a>
+                          <code>v{latest.version}</code>
+                        </div>
+                        <p>{zh ? (latest.description_zh ?? latest.description) : latest.description}</p>
+                        <dl class="ds-stats">
+                          <div><dt>{t("Samples", "样本数")}</dt><dd>{latest.sample_count}</dd></div>
+                          <div><dt>{t("License", "许可")}</dt><dd>{latest.license_name ?? latest.license}</dd></div>
+                          <div><dt>{t("Versions", "历史版本")}</dt><dd><a href={localizePath(`/datasets/${slug}/`, lang)}>{versions.length}</a></dd></div>
+                        </dl>
+                        <div class="ds-links">
+                          <a class="button secondary btn-xs" href={localizePath(`/datasets/${slug}/${latest.version}/`, lang)}>{t("Data Card & Code", "Data Card 与加载代码")}</a>
+                          <a href={`/data/v1/datasets/${slug}/${latest.version}/croissant.json`}>Croissant 1.0</a>
+                          {latest.files.filter(f => f.authorized !== false).map(f => (
+                            <a href={f.url}>JSONL ({kb(f.bytes)})</a>
+                          ))}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <p class="callout">{t("No v1 trace datasets have been published yet.", "尚未发布 v1 轨迹数据集。")}</p>
+          )}
+
+          <p class="v1-endpoints-note">
+            {t("v1 machine endpoints:", "v1 机器接口：")}
+            <a href="/data/v1/release.json">/data/v1/release.json</a> ·
+            <a href="/data/v1/traces-index.json">/data/v1/traces-index.json</a> ·
+            <a href="/data/v1/datasets.json">/data/v1/datasets.json</a> ·
+            <a href="/data/v1/quality-report.json">/data/v1/quality-report.json</a>
+          </p>
+          <p class="v1-endpoints-note">
+            {t("v1 JSON Schemas:", "v1 JSON Schema：")}
+            {v1Schemas.map((file, idx) => <>{idx > 0 && " · "}<a href={file.path}>{file.path.replace("/data/v1/schema/", "")}</a></>)}
+          </p>
+        </section>
+
+        <section class="prose-block" id="benchmark-runs">
+          <h2>{t("2. Controlled Benchmark Runs", "2. 历史对照实测批次")}</h2>
+          <p>{t(`Legacy controlled benchmark runs (${runs.length} published). Inspect full batch reports and trials CSV.`, `历史对照实测批次（${runs.length} 个已发布批次）。可查看完整批次页或下载试验 CSV。`)} <a href={localizePath("/runs/", lang)}>{t("Browse runs →", "查看批次 →")}</a></p>
+        </section>
+
+        <section class="prose-block" id="legacy-health">
+          <h2>{t("3. Static Skill Health Checks & Source Audits (CC BY 4.0)", "3. 历史静态 Skill 体检与来源抽样（CC BY 4.0）")}</h2>
+          <p>{t("Static files regenerated on every site build from pinned Git commits. /data/index.json lists every file with its size and sha256.", "静态文件在每次构建时从钉定 Git 提交重新生成。/data/index.json 列出全站数据文件的大小与 sha256。")}</p>
           <div class="table-scroll"><table class="data-table">
             <thead><tr><th scope="col">{t("File", "文件")}</th><th scope="col">{t("Contents", "内容")}</th><th scope="col">{t("Size", "大小")}</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><a href="/data/index.json">/data/index.json</a></th><td>{t("Manifest with checksums.", "带校验值的清单。")}</td><td>—</td></tr>
-              {topLevel.map(file => <tr><th scope="row"><a href={file.path}>{file.path}</a></th><td>{file.description}<small><code>sha256 {file.sha256.slice(0, 16)}…</code></small></td><td>{kb(file.bytes)}</td></tr>)}
+              <tr><th scope="row"><a href="/data/index.json">/data/index.json</a></th><td>{t("Unified manifest with checksums.", "统一校验清单。")}</td><td>—</td></tr>
+              {legacyTopLevel.map(file => <tr><th scope="row"><a href={file.path}>{file.path}</a></th><td>{file.description}<small><code>sha256 {file.sha256.slice(0, 16)}…</code></small></td><td>{kb(file.bytes)}</td></tr>)}
             </tbody>
           </table></div>
-          <p>{t("Per-skill files live at /data/skills/<id>.json and per-run files at /data/runs/<runId>.json. JSON Schemas:", "单个 Skill 的文件位于 /data/skills/<id>.json，单个批次位于 /data/runs/<runId>.json。JSON Schema：")} {schemas.map((file, index) => <>{index > 0 && ", "}<a href={file.path}>{file.path.replace("/data/schema/", "")}</a></>)}</p>
+          <p>{t("Legacy JSON Schemas:", "历史 JSON Schema：")} {legacySchemas.map((file, index) => <>{index > 0 && ", "}<a href={file.path}>{file.path.replace("/data/schema/", "")}</a></>)}</p>
         </section>
-        <section class="prose-block">
-          <h2>{t("Main columns", "主要字段")}</h2>
-          <div class="table-scroll"><table class="data-table">
-            <thead><tr><th scope="col">{t("Column", "字段")}</th><th scope="col">{t("Meaning", "含义")}</th><th scope="col">{t("Type", "类型")}</th></tr></thead>
-            <tbody>{dictionary.map(([column, meaning, type]) => <tr><th scope="row"><code>{column}</code></th><td>{meaning}</td><td><code>{type}</code></td></tr>)}</tbody>
-          </table></div>
-        </section>
+
         <section class="prose-block" id="how-to-cite">
           <h2>{t("How to cite", "如何引用")}</h2>
           <pre class="code-block">{`SkillFlux (${modified}). ${DATASET.name}, version ${DATASET.version}. ${absoluteUrl("/data/")}. CC BY 4.0.`}</pre>
-          <p>{t("For a single result, cite the skill's report page or the run id it names.", "引用单个结果时，请引用对应 Skill 的报告页或其中给出的批次 id。")}</p>
+          <p>{t("For a specific v1 trace dataset version, use the BibTeX and Croissant metadata on its Data Card page.", "引用具体的 v1 运行轨迹数据集版本时，请使用对应 Data Card 页面提供的 BibTeX 与 Croissant 元数据。")}</p>
         </section>
       </article>
+
       <aside class="detail-side">
         <div class="side-box">
-          <h2>{t("Licence", "许可")}</h2>
-          <p>{t("CC BY 4.0 covers SkillFlux's measurements. The skills themselves belong to their authors under their own licences.", "CC BY 4.0 适用于 SkillFlux 的测量数据。Skill 本身归作者所有，遵循各自的许可证。")}</p>
+          <h2>{t("Dual-track licensing", "双轨许可说明")}</h2>
+          <p>{t("Static health checks and legacy benchmark measurements are published under CC BY 4.0. Each v1 trace dataset declares its own license and allowed_uses matrix per version.", "静态体检与历史对照测量数据采用 CC BY 4.0；新版 v1 运行轨迹数据集逐版声明许可证与 allowed_uses 允许用途矩阵。")}</p>
         </div>
         <div class="side-box">
-          <h2>{t("Corrections", "更正")}</h2>
-          <p>{t("Found an error? Email us the file, row and what is wrong.", "发现错误？请发邮件注明文件、行和具体问题。")} <a href={contactMailto(t("[Data correction] ", "[数据更正] "))}>{SITE.contactEmail}</a></p>
+          <h2>{t("Corrections & Takedowns", "纠错与撤回")}</h2>
+          <p>{t("Found an error or privacy issue? Email us the trace_id or dataset version.", "发现数据错误或隐私问题？请邮件附上 trace_id 或数据集版本。")} <a href={contactMailto(t("[Data correction] ", "[数据更正] "))}>{SITE.contactEmail}</a></p>
         </div>
       </aside>
     </div>
   </main>
 </BaseLayout>
+
 <style>
+  .demo-alert { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 24px; padding: 12px 16px; border: 1px solid rgba(122, 75, 0, 0.35); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
+  .demo-alert p { margin: 0; }
+  .purpose-groups { display: grid; gap: 24px; margin: 20px 0; }
+  .purpose-section h3 { margin: 0 0 6px; font-size: 1.08rem; font-weight: 600; }
+  .purpose-desc { margin: 0 0 12px; font-size: .86rem; color: var(--muted); }
+  .v1-ds-grid { display: grid; gap: 14px; }
+  .v1-ds-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); box-shadow: var(--shadow-sm); }
+  .ds-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .ds-title { font-size: 1.02rem; font-weight: 600; text-decoration: none; color: var(--ink); }
+  .ds-title:hover { color: var(--accent); text-decoration: underline; }
+  .v1-ds-card > p { margin: 0 0 14px; font-size: .88rem; line-height: 1.7; color: var(--muted); }
+  .ds-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; padding: 10px 0; border-top: 1px solid var(--line-subtle); border-bottom: 1px solid var(--line-subtle); }
+  .ds-stats dt { font-size: .72rem; color: var(--faint); font-family: var(--font-mono); }
+  .ds-stats dd { margin: 2px 0 0; font-size: .86rem; font-weight: 500; }
+  .ds-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: .82rem; }
+  .btn-xs { min-height: 32px; padding: 5px 12px; font-size: .78rem; }
+  .v1-endpoints-note { margin: 12px 0 0; font-size: .84rem; color: var(--muted); line-height: 1.7; }
 </style>
