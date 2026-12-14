@@ -82,7 +82,9 @@ export function renderDataText(full = false): string {
         `- v1 traces index: ${absoluteUrl('/data/v1/traces-index.json')}`,
         `- v1 datasets catalog: ${absoluteUrl('/data/v1/datasets.json')}`,
         `- v1 quality report: ${absoluteUrl('/data/v1/quality-report.json')}`,
-        ...getDatasetGroups().map(g => `- Dataset ${g.slug}@${g.latest.version} (${g.latest.purpose}): Croissant 1.0 ${absoluteUrl(`/data/v1/datasets/${g.slug}/${g.latest.version}/croissant.json`)} · Markdown ${absoluteUrl(`/datasets/${g.slug}/${g.latest.version}.md`)}`),
+        ...getDatasetGroups()
+          .filter(g => g.latest.status !== 'withdrawn')
+          .map(g => `- Dataset ${g.slug}@${g.latest.version} (${g.latest.purpose}): Croissant 1.0 ${absoluteUrl(`/data/v1/datasets/${g.slug}/${g.latest.version}/croissant.json`)} · Markdown ${absoluteUrl(`/datasets/${g.slug}/${g.latest.version}.md`)}`),
       ];
     })(),
     '', '## Data downloads',
@@ -122,16 +124,18 @@ export function dataDiscoveryIndex() {
       isDemo: bundle.manifest.data_mode === 'demo',
       publishedAt: bundle.manifest.published_at,
       stats: releaseStats,
-      datasets: getDatasetGroups().map(group => ({
-        slug: group.slug,
-        latestVersion: group.latest.version,
-        purpose: group.latest.purpose,
-        status: group.latest.status,
-        sampleCount: group.latest.sample_count,
-        url: absoluteUrl(`/datasets/${group.slug}/${group.latest.version}/`),
-        croissant: absoluteUrl(`/data/v1/datasets/${group.slug}/${group.latest.version}/croissant.json`),
-        markdown: absoluteUrl(`/datasets/${group.slug}/${group.latest.version}.md`),
-      })),
+      datasets: getDatasetGroups()
+        .filter(group => group.latest.status !== 'withdrawn')
+        .map(group => ({
+          slug: group.slug,
+          latestVersion: group.latest.version,
+          purpose: group.latest.purpose,
+          status: group.latest.status,
+          sampleCount: group.latest.sample_count,
+          url: absoluteUrl(`/datasets/${group.slug}/${group.latest.version}/`),
+          croissant: absoluteUrl(`/data/v1/datasets/${group.slug}/${group.latest.version}/croissant.json`),
+          markdown: absoluteUrl(`/datasets/${group.slug}/${group.latest.version}.md`),
+        })),
     },
     skills: views.map(view => ({
       id: view.skill.id,

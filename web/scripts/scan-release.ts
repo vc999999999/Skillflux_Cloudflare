@@ -103,19 +103,22 @@ export function scanReleaseDirectory(releaseDir = DEFAULT_RELEASE_DIR, distDir?:
 
   for (const relPath of walkAllFiles(releaseDir)) {
     scannedFiles++;
+    const extMatch = relPath.match(/\.[a-z0-9]+$/i);
+    const ext = extMatch ? extMatch[0].toLowerCase() : '';
+    if (!TEXT_EXTENSIONS.has(ext)) continue;
     const content = readFileSync(join(releaseDir, relPath), 'utf8');
     issues.push(...scanTextContent(`releases/current/${relPath}`, content));
   }
 
   if (distDir && existsSync(distDir)) {
     for (const relPath of walkAllFiles(distDir)) {
-      const extMatch = relPath.match(/\.[a-z0-9]+$/i);
-      const ext = extMatch ? extMatch[0].toLowerCase() : '';
-      if (!TEXT_EXTENSIONS.has(ext)) continue;
       if (relPath.endsWith('.map')) {
         issues.push({ severity: 'error', rule: 'source-map-in-dist', file: `dist/${relPath}`, detail: 'Source maps must not be published in dist/' });
         continue;
       }
+      const extMatch = relPath.match(/\.[a-z0-9]+$/i);
+      const ext = extMatch ? extMatch[0].toLowerCase() : '';
+      if (!TEXT_EXTENSIONS.has(ext)) continue;
       scannedFiles++;
       const content = readFileSync(join(distDir, relPath), 'utf8');
       issues.push(...scanTextContent(`dist/${relPath}`, content));

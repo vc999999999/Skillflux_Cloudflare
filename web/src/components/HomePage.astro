@@ -33,7 +33,7 @@ const isDemo = bundle.manifest.data_mode === 'demo';
 const releaseDate = bundle.manifest.published_at.slice(0, 10);
 const featuredTrace = selectFeaturedTrace(bundle.traces, bundle.eventsByTrace);
 const featuredEvents = featuredTrace ? buildTimelinePairs(bundle.eventsByTrace.get(featuredTrace.trace_id) ?? []) : [];
-const datasetGroups = getDatasetGroups();
+const datasetGroups = getDatasetGroups().filter(g => g.latest.status !== 'withdrawn');
 
 const updatedSites = getIndexableSites().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.resourceSlug.localeCompare(b.resourceSlug)).slice(0, 5);
 const latestInsights = (await getCollection('insights', entry => !entry.data.draft))
@@ -196,13 +196,24 @@ const purposeLabel = (p: string) => ({
             </dl>
             {featuredEvents.length > 0 && (
               <ol class="ft-steps">
-                {featuredEvents.filter(e => ['tool_call', 'tool_result', 'verification'].includes(e.event.type)).slice(0, 4).map(entry => (
-                  <li class:list={[entry.isError && 'is-error']}>
-                    <span class="step-seq">#{entry.event.seq}</span>
-                    <span class="step-kind">{entry.event.type}{entry.event.tool_name ? ` · ${entry.event.tool_name}` : ''}</span>
-                    <span class="step-body">{entry.displayOutput ?? JSON.stringify(entry.event.payload).slice(0, 120)}</span>
-                  </li>
-                ))}
+                {featuredEvents.filter(e => ['tool_call', 'tool_result', 'verification'].includes(e.event.type)).slice(0, 4).map(entry => {
+                  const safeStepText = entry.event.visibility === 'redacted'
+                    ? t('[Redacted]', '[已脱敏]')
+                    : entry.event.visibility === 'raw_only'
+                      ? t('[Model-visible feedback unknown]', '[模型可见反馈未知]')
+                      : entry.displayOutput !== null
+                        ? entry.displayOutput
+                        : entry.event.type === 'tool_call'
+                          ? `${entry.event.tool_name ?? 'tool'}(…)`
+                          : t('[Summary unavailable]', '[暂无摘要]');
+                  return (
+                    <li class:list={[entry.isError && 'is-error']}>
+                      <span class="step-seq">#{entry.event.seq}</span>
+                      <span class="step-kind">{entry.event.type}{entry.event.tool_name ? ` · ${entry.event.tool_name}` : ''}</span>
+                      <span class="step-body">{safeStepText}</span>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </article>

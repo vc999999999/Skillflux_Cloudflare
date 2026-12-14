@@ -150,7 +150,7 @@ SkillFlux 聚合提供 Agent Skill 的网站，并发布站主自行生产的 Sk
 | 已验证通过数 | `verification.verdict === "pass"` 的唯一 `trace_id` 数 |
 | 已评分通过率 | `pass / (pass + fail)`；分母为 0 显示「暂无评分 / Not yet graded」；另列 `ungraded`、`timeout`、`infra_error` |
 | 可下载数据集数 | 至少包含一个 `status !== "withdrawn"` 且有授权可下载文件版本的唯一 `slug` 数 |
-| 训练样本数 | 非撤回版本实际发布的唯一 `sample_id` 计数，与运行数严格分开展示 |
+| 训练样本数 | 当前 `published` 版本实际发布的唯一 `sample_id` 计数，与运行数严格分开展示 |
 
 ## 7. Mock → Real 零改造一键替换方案（v2 新增）
 

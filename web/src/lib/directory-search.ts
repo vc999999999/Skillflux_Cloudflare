@@ -10,24 +10,42 @@ export interface DirectoryFilters {
   bucket: 'websites' | 'other' | 'all';
   sort: 'recommended' | 'name' | 'newest';
 }
+
 export const directoryFacets = ['category', 'region', 'trust', 'kind', 'usecase', 'recommended', 'hasRuns'] as const;
-export function readDirectoryFilters(params: URLSearchParams): DirectoryFilters {
+
+export function readDirectoryFilters(
+  params: URLSearchParams,
+  options?: { websiteCategories?: Set<string> }
+): DirectoryFilters {
   const sort = params.get('sort');
-  const bucket = params.get('bucket');
+  const explicitBucket = params.get('bucket');
+  const category = params.get('category') ?? 'all';
   const hasRunsParam = params.get('has-runs') ?? params.get('hasRuns');
+  const hasRuns = hasRunsParam === 'yes' || hasRunsParam === '1' ? 'yes' : 'all';
+
+  let bucket: DirectoryFilters['bucket'] = 'websites';
+  if (explicitBucket === 'websites' || explicitBucket === 'other' || explicitBucket === 'all') {
+    bucket = explicitBucket;
+  } else if (category === 'repo' || (options?.websiteCategories && category !== 'all' && !options.websiteCategories.has(category))) {
+    bucket = 'other';
+  } else if (hasRuns === 'yes') {
+    bucket = 'all';
+  }
+
   return {
     q: (params.get('q') ?? '').slice(0, 200),
-    category: params.get('category') ?? 'all',
+    category,
     region: params.get('region') ?? 'all',
     trust: params.get('trust') ?? 'all',
     kind: params.get('kind') ?? 'all',
     usecase: params.get('usecase') ?? 'all',
     recommended: params.get('recommended') === 'yes' ? 'yes' : 'all',
-    hasRuns: hasRunsParam === 'yes' ? 'yes' : 'all',
-    bucket: bucket === 'other' || bucket === 'all' ? bucket : 'websites',
+    hasRuns,
+    bucket,
     sort: sort === 'name' || sort === 'newest' ? sort : 'recommended',
   };
 }
+
 export function writeDirectoryFilters(url: URL, filters: DirectoryFilters): URL {
   const result = new URL(url);
   for (const key of ['q', ...directoryFacets, 'has-runs', 'bucket'] as const) {
@@ -42,10 +60,12 @@ export function writeDirectoryFilters(url: URL, filters: DirectoryFilters): URL 
   if (filters.sort !== 'recommended') result.searchParams.set('sort', filters.sort);
   return result;
 }
+
 export type DirectoryRow = {
   search: string; category: string; region: string; trust: string;
   kind?: string; usecase?: string; recommended?: string; hasRuns?: string; bucket?: string;
 };
+
 export function matchesDirectoryRow(row: DirectoryRow, filters: DirectoryFilters): boolean {
   if (filters.bucket !== 'all' && row.bucket && row.bucket !== filters.bucket) return false;
   const normalized = row.search.normalize('NFKC').toLocaleLowerCase();
@@ -55,4 +75,29 @@ export function matchesDirectoryRow(row: DirectoryRow, filters: DirectoryFilters
     if (facet === 'kind' || facet === 'usecase') return (row[facet] ?? '').split(' ').includes(filters[facet]);
     return row[facet] === filters[facet];
   });
+}
+
+/**
+ * When a user turns on a filter (such as category=repo or hasRuns=yes) that has
+ * no matches in the active bucket (or spans all buckets for hasRuns), switch
+ * to the matching bucket so non-zero filter buttons never produce 0 results.
+ */
+export function resolveBucketForFilterChange(
+  rows: DirectoryRow[],
+  filters: DirectoryFilters,
+  changedFacet?: (typeof directoryFacets)[number]
+): DirectoryFilters['bucket'] {
+  if (changedFacet === 'hasRuns' && filters.hasRuns === 'yes') {
+    return 'all';
+  }
+  const currentMatches = rows.filter(row => matchesDirectoryRow(row, filters)).length;
+  if (currentMatches > 0) return filters.bucket;
+
+  const otherMatches = rows.filter(row => matchesDirectoryRow(row, { ...filters, bucket: 'other' })).length;
+  if (otherMatches > 0) return 'other';
+
+  const allMatches = rows.filter(row => matchesDirectoryRow(row, { ...filters, bucket: 'all' })).length;
+  if (allMatches > 0) return 'all';
+
+  return filters.bucket;
 }

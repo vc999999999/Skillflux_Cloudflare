@@ -34,11 +34,17 @@ export function importReleaseDirectory(options: ImportOptions): {
     if (options.mode) {
       const manifestPath = join(stagingDir, 'release.json');
       const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
-      manifest.data_mode = options.mode;
-      if (options.mode === 'production' && manifest.review_status !== 'approved') {
-        throw new Error('Cannot import with --mode production unless release.json review_status is "approved"');
+      if (options.mode === 'production') {
+        if (manifest.data_mode !== 'production') {
+          throw new Error(`Cannot import with --mode production: source release.json has data_mode="${String(manifest.data_mode)}". Demo releases must never be relabeled as production.`);
+        }
+        if (manifest.review_status !== 'approved') {
+          throw new Error('Cannot import with --mode production unless release.json review_status is "approved"');
+        }
+      } else {
+        manifest.data_mode = 'demo';
+        writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
       }
-      writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     }
 
     const catalog = validateCatalog();

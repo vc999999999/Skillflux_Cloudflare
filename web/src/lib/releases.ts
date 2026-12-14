@@ -39,7 +39,7 @@ export interface ReleaseBundle {
   datasets: DatasetVersion[];
   membersByDataset: Map<string, MemberRow[]>;
   samplesByDataset: Map<string, SampleRow[]>;
-  rawFilesOnDisk: Map<string, { bytes: number; sha256: string; content: string }>;
+  rawFilesOnDisk: Map<string, { bytes: number; sha256: string; buffer: Buffer }>;
 }
 
 export interface ReleaseStats {
@@ -116,8 +116,8 @@ export function datasetKey(slug: string, version: string): string {
   return `${slug}@${version}`;
 }
 
-export function sha256Text(content: string): string {
-  return createHash('sha256').update(content, 'utf8').digest('hex');
+export function sha256Text(content: string | Uint8Array): string {
+  return createHash('sha256').update(content).digest('hex');
 }
 
 export function parseJsonl<T>(content: string, parseLine: (raw: unknown, line: number) => T, label: string): T[] {
@@ -235,15 +235,15 @@ export function loadReleaseBundle(releaseDir = resolveDefaultReleaseDir()): Rele
     }
   }
 
-  const rawFilesOnDisk = new Map<string, { bytes: number; sha256: string; content: string }>();
+  const rawFilesOnDisk = new Map<string, { bytes: number; sha256: string; buffer: Buffer }>();
   for (const relPath of walkFiles(releaseDir)) {
     if (relPath === 'release.json') continue;
     const full = join(releaseDir, relPath);
-    const content = readFileSync(full, 'utf8');
+    const buffer = readFileSync(full);
     rawFilesOnDisk.set(relPath, {
       bytes: statSync(full).size,
-      sha256: sha256Text(content),
-      content,
+      sha256: sha256Text(buffer),
+      buffer,
     });
   }
 
@@ -552,12 +552,20 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
   const missingVersions: QualityReport['missing_versions'] = [];
   const ungradedRecords: string[] = [];
 
-  if (bundle.manifest.data_mode === 'production' && bundle.manifest.review_status !== 'approved') {
-    blockingErrors.push(`production release requires review_status="approved", got "${bundle.manifest.review_status}"`);
+  if (bundle.manifest.data_mode === 'production') {
+    if (bundle.manifest.review_status !== 'approved') {
+      blockingErrors.push(`production release requires review_status="approved", got "${bundle.manifest.review_status}"`);
+    }
+    if (bundle.manifest.release_id.startsWith('demo-')) {
+      blockingErrors.push(`production release_id must not start with "demo-": ${bundle.manifest.release_id}`);
+    }
   }
 
   const seenTraceIds = new Set<string>();
   for (const trace of bundle.traces) {
+    if (bundle.manifest.data_mode === 'production' && trace.trace_id.startsWith('demo-')) {
+      blockingErrors.push(`production release cannot include demo trace_id "${trace.trace_id}"`);
+    }
     if (seenTraceIds.has(trace.trace_id)) {
       duplicateIds.push(`trace:${trace.trace_id}`);
       blockingErrors.push(`duplicate trace_id: ${trace.trace_id}`);
@@ -675,6 +683,9 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
         }
         const memberSampleIds = new Set(members.map(m => m.sample_id));
         for (const s of samples) {
+          if (s.data_mode !== bundle.manifest.data_mode) {
+            blockingErrors.push(`sample ${s.sample_id} in ${key} has data_mode="${s.data_mode}" which disagrees with release data_mode="${bundle.manifest.data_mode}"`);
+          }
           if (!seenTraceIds.has(s.trace_id)) {
             invalidForeignKeys.push(`sample:${key}:${s.sample_id}->trace:${s.trace_id}`);
             blockingErrors.push(`sample ${s.sample_id} in ${key} references unknown trace_id "${s.trace_id}"`);
@@ -687,6 +698,8 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
       }
     }
   }
+
+  const registeredManifestPaths = new Set(bundle.manifest.files.map(f => f.path));
 
   for (const fileEntry of bundle.manifest.files) {
     if (fileEntry.authorized === false) {
@@ -703,7 +716,10 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
   }
 
   for (const relPath of bundle.rawFilesOnDisk.keys()) {
-    if (relPath.startsWith('downloads/') && !declaredDownloadPaths.has(relPath)) {
+    if (!registeredManifestPaths.has(relPath)) {
+      unauthorizedFiles.push(relPath);
+      blockingErrors.push(`unregistered file in release directory is blocked from publishing: ${relPath}`);
+    } else if (relPath.startsWith('downloads/') && !declaredDownloadPaths.has(relPath)) {
       unauthorizedFiles.push(relPath);
       blockingErrors.push(`unlisted file in downloads/ directory is blocked from publishing: ${relPath}`);
     }

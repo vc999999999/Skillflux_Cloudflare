@@ -18,6 +18,8 @@ type Props = {
   articleDates?: { published: string; modified: string };
   // A compact Markdown version of the page for agents (rel="alternate").
   markdownAlternate?: string;
+  // MLCommons Croissant 1.0 JSON-LD alternate link for dataset version pages.
+  croissantAlternate?: string;
 };
 
 const {
@@ -30,6 +32,7 @@ const {
   noindex = false,
   articleDates,
   markdownAlternate,
+  croissantAlternate,
   alternateLanguages = ["en", "zh"]
 } = Astro.props;
 const copy = getPageCopy(lang);
@@ -100,6 +103,7 @@ const organizationJsonLd = {
     <meta name="twitter:description" content={pageDescription} />
     <meta name="twitter:image" content={ogImage} />
     {markdownAlternate && <link rel="alternate" type="text/markdown" href={markdownAlternate} />}
+    {croissantAlternate && <link rel="alternate" type="application/ld+json" href={croissantAlternate} />}
     <script is:inline type="application/ld+json" set:html={JSON.stringify(organizationJsonLd).replace(/</g, '\\u003c')} />
     {jsonLdItems.map((item) => <script is:inline type="application/ld+json" set:html={JSON.stringify(item).replace(/</g, '\\u003c')} />)}
   </head>

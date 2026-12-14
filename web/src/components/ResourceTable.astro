@@ -14,19 +14,21 @@ const kindLabels: Record<Site['kinds'][number], string> = { skill: 'Skills', mcp
 
 const classified = classifyDirectorySites(sites);
 const websiteSlugSet = new Set(classified.validWebsites.map(s => s.slug));
+const websiteCategories = [...new Set(classified.validWebsites.map(s => s.category))];
+const facetScopeSites = showTabs ? classified.validWebsites : sites;
 const traceCountBySource = new Map<string, number>();
 for (const trace of getTraces()) {
   if (trace.source_id) traceCountBySource.set(trace.source_id, (traceCountBySource.get(trace.source_id) ?? 0) + 1);
 }
 
 const facets = [
-  { key: 'kind', label: zh ? '资源类型' : 'RESOURCE TYPE', options: (['skill', 'mcp', 'plugin'] as const).map(kind => ({ value: kind, label: kindLabels[kind], count: sites.filter(site => site.kinds.includes(kind)).length })) },
-  { key: 'category', label: zh ? '来源分类' : 'SOURCE', options: categories.map(category => ({ value: category.slug, label: categoryNames.get(category.slug)!, count: sites.filter(site => site.category === category.slug).length })) },
-  { key: 'region', label: zh ? '地区' : 'REGION', options: ['cn', 'global'].map(region => ({ value: region, label: translateRegion(region, lang), count: sites.filter(site => site.region === region).length })) },
+  { key: 'kind', label: zh ? '资源类型' : 'RESOURCE TYPE', options: (['skill', 'mcp', 'plugin'] as const).map(kind => ({ value: kind, label: kindLabels[kind], count: facetScopeSites.filter(site => site.kinds.includes(kind)).length, allCount: sites.filter(site => site.kinds.includes(kind)).length })) },
+  { key: 'category', label: zh ? '来源分类' : 'SOURCE', options: categories.map(category => ({ value: category.slug, label: categoryNames.get(category.slug)!, count: facetScopeSites.filter(site => site.category === category.slug).length, allCount: sites.filter(site => site.category === category.slug).length })) },
+  { key: 'region', label: zh ? '地区' : 'REGION', options: ['cn', 'global'].map(region => ({ value: region, label: translateRegion(region, lang), count: facetScopeSites.filter(site => site.region === region).length, allCount: sites.filter(site => site.region === region).length })) },
 ];
 const initialCount = showTabs ? classified.validWebsites.length : sites.length;
 ---
-<section class:list={['resource-table-shell', compact && 'is-compact', showControls && 'has-controls']} data-directory={showControls ? 'true' : undefined} data-has-tabs={showTabs ? 'true' : undefined} data-count-suffix={zh ? '个来源' : 'sources'}>
+<section class:list={['resource-table-shell', compact && 'is-compact', showControls && 'has-controls']} data-directory={showControls ? 'true' : undefined} data-has-tabs={showTabs ? 'true' : undefined} data-website-categories={JSON.stringify(websiteCategories)} data-count-suffix={zh ? '个来源' : 'sources'}>
   {showTabs && (
     <div class="bucket-bar">
       <div class="bucket-tabs" role="tablist" aria-label={zh ? '来源视图切换' : 'Source view'}>
@@ -57,12 +59,12 @@ const initialCount = showTabs ? classified.validWebsites.length : sites.length;
         <div class="sidebar-top"><h2>{zh ? '筛选' : 'Filters'}</h2><button type="button" data-directory-reset>{zh ? '重置' : 'Reset'}</button></div>
         <div class="filter-group recommended-filter">
           <button type="button" data-recommended-filter="yes" aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '只看编辑推荐' : 'Editor recommendations'}</span></button>
-          <button type="button" data-hasRuns-filter="yes" aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '有运行数据' : 'Has run data'}</span><small>{sites.filter(s => (traceCountBySource.get(s.slug) ?? 0) > 0).length}</small></button>
+          <button type="button" data-hasRuns-filter="yes" aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '有运行数据' : 'Has run data'}</span><small data-hasruns-count>{sites.filter(s => (traceCountBySource.get(s.slug) ?? 0) > 0).length}</small></button>
         </div>
         {facets.map(facet => <div class="filter-group" role="group" aria-label={facet.label}>
           <h3>{facet.label}</h3>
-          <button type="button" {...{ [`data-${facet.key}-filter`]: 'all' }} aria-pressed="true"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '全部' : 'All'}</span><small>{sites.length}</small></button>
-          {facet.options.filter(option => option.count > 0).map(option => <button type="button" {...{ [`data-${facet.key}-filter`]: option.value }} aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{option.label}</span><small>{option.count}</small></button>)}
+          <button type="button" {...{ [`data-${facet.key}-filter`]: 'all' }} aria-pressed="true"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '全部' : 'All'}</span><small data-facet-all-count={facet.key}>{facetScopeSites.length}</small></button>
+          {facet.options.filter(option => option.allCount > 0).map(option => <button type="button" {...{ [`data-${facet.key}-filter`]: option.value }} aria-pressed="false" hidden={showTabs && option.count === 0}><span class="filter-checkbox" aria-hidden="true"></span><span>{option.label}</span><small data-facet-count={`${facet.key}:${option.value}`}>{option.count}</small></button>)}
         </div>)}
         <p class="filter-help">{zh ? '目录收录外部来源，详情页链接到原始网站。' : 'The directory lists external sources; detail pages link to the originals.'}</p>
       </div>

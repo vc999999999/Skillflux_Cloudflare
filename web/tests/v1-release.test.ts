@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,11 @@ import { getSites } from '../src/lib/content';
 import { buildCroissantMetadata } from '../src/lib/croissant';
 import { getDatasetFiles } from '../src/lib/dataset';
 import { traceMarkdown, datasetVersionMarkdown } from '../src/lib/ai-layer';
+import {
+  readDirectoryFilters,
+  resolveBucketForFilterChange,
+  type DirectoryRow,
+} from '../src/lib/directory-search';
 import {
   buildExplorerFacets,
   filterAndSortTraces,
@@ -178,6 +184,9 @@ describe('v1 release contract, 7 fixture scenarios, and statistics', () => {
     expect(croissant.license).toBe(ds.license);
     expect(Array.isArray(croissant.distribution)).toBe(true);
     expect((croissant.distribution as Array<{ sha256: string }>)[0]?.sha256).toBe(ds.files[0]?.sha256);
+    const fields = ((croissant.recordSet as Array<{ field: Array<{ name: string }> }>)[0]?.field ?? []).map(f => f.name);
+    expect(fields).toContain('task');
+    expect(fields).toContain('skill');
 
     const files = getDatasetFiles();
     const paths = new Set(files.map(f => f.path));
@@ -277,21 +286,148 @@ describe('v1 release contract, 7 fixture scenarios, and statistics', () => {
     }
   });
 
-  it('imports a validated release directory atomically into a target directory', async () => {
+  it('blocks demo-to-production relabeling, sample data_mode mismatch, unregistered files, and .map artifacts', async () => {
+    const bundle = loadReleaseBundle();
     const targetDir = await mkdtemp(join(tmpdir(), 'skillflux-import-target-'));
+    const tempDist = await mkdtemp(join(tmpdir(), 'skillflux-dist-scan-'));
     try {
-      const sourceBundle = loadReleaseBundle();
-      const result = importReleaseDirectory({
-        sourceDir: sourceBundle.dir,
+      // P0-1: demo bundle MUST fail when imported with --mode production
+      expect(() => importReleaseDirectory({
+        sourceDir: bundle.dir,
+        targetDir: join(targetDir, 'current-fail'),
+        mode: 'production',
+      })).toThrow(/Demo releases must never be relabeled as production/);
+
+      // Demo import succeeds cleanly
+      const demoImported = importReleaseDirectory({
+        sourceDir: bundle.dir,
+        targetDir: join(targetDir, 'current-demo'),
+        mode: 'demo',
+      });
+      expect(demoImported.dataMode).toBe('demo');
+
+      // P0-3: .map file in dist/ MUST fail scanReleaseDirectory
+      await mkdir(join(tempDist, 'assets'), { recursive: true });
+      await writeFile(join(tempDist, 'assets/app.js.map'), '{"version":3}');
+      const scan = scanReleaseDirectory(bundle.dir, tempDist);
+      expect(scan.issues.some(i => i.severity === 'error' && i.rule === 'source-map-in-dist' && i.file === 'dist/assets/app.js.map')).toBe(true);
+    } finally {
+      await rm(targetDir, { recursive: true, force: true });
+      await rm(tempDist, { recursive: true, force: true });
+    }
+  });
+
+  it('validates and imports a genuine non-demo production release and rejects mismatched sample data_mode or stray files', async () => {
+    const srcDir = await mkdtemp(join(tmpdir(), 'skillflux-prod-src-'));
+    const targetDir = await mkdtemp(join(tmpdir(), 'skillflux-prod-tgt-'));
+    try {
+      const demo = loadReleaseBundle();
+      const prodTrace: TraceRecord = {
+        ...demo.traces[0]!,
+        trace_id: 'prod-trace-001',
+        batch_id: 'prod-batch-01',
+        published_at: '2026-12-14T00:00:00Z',
+      };
+      const tracesContent = `${JSON.stringify(prodTrace)}\n`;
+      const membersContent = `${JSON.stringify({ sample_id: 'prod-s-1', trace_id: 'prod-trace-001', split: 'train' })}\n`;
+      const prodSample = {
+        sample_id: 'prod-s-1',
+        trace_id: 'prod-trace-001',
+        data_mode: 'production',
+        license: 'https://creativecommons.org/licenses/by/4.0/',
+        task: { id: prodTrace.task.id, version: prodTrace.task.version, title: prodTrace.task.title, category: prodTrace.task.category, synthetic: true },
+        skill: { id: prodTrace.skill.id, revision: prodTrace.skill.revision, usage: prodTrace.skill.usage },
+        arm: prodTrace.arm,
+        agent: prodTrace.agent,
+        model: prodTrace.model,
+        execution: prodTrace.execution,
+        verification: { verdict: prodTrace.verification.verdict, grader: prodTrace.verification.grader },
+        trajectory_summary: 'Production sample summary',
+      };
+      const samplesContent = `${JSON.stringify(prodSample)}\n`;
+      const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
+
+      const prodDataset: DatasetVersion = {
+        ...demo.datasets[0]!,
+        slug: 'prod-tool-use',
+        version: '1.0.0',
+        sample_count: 1,
+        files: [{
+          url: '/data/v1/datasets/prod-tool-use/1.0.0/samples.jsonl',
+          path: 'downloads/prod-tool-use/1.0.0/samples.jsonl',
+          format: 'jsonl',
+          bytes: Buffer.byteLength(samplesContent, 'utf8'),
+          sha256: sha(samplesContent),
+          authorized: true,
+        }],
+      };
+      const datasetsContent = `${JSON.stringify({ schema_version: 1, datasets: [prodDataset] }, null, 2)}\n`;
+
+      await mkdir(join(srcDir, 'members/prod-tool-use'), { recursive: true });
+      await mkdir(join(srcDir, 'downloads/prod-tool-use/1.0.0'), { recursive: true });
+      await writeFile(join(srcDir, 'traces.jsonl'), tracesContent);
+      await writeFile(join(srcDir, 'datasets.json'), datasetsContent);
+      await writeFile(join(srcDir, 'members/prod-tool-use/1.0.0.jsonl'), membersContent);
+      await writeFile(join(srcDir, 'downloads/prod-tool-use/1.0.0/samples.jsonl'), samplesContent);
+
+      const fileList = [
+        { path: 'traces.jsonl', bytes: Buffer.byteLength(tracesContent, 'utf8'), sha256: sha(tracesContent), authorized: true },
+        { path: 'datasets.json', bytes: Buffer.byteLength(datasetsContent, 'utf8'), sha256: sha(datasetsContent), authorized: true },
+        { path: 'members/prod-tool-use/1.0.0.jsonl', bytes: Buffer.byteLength(membersContent, 'utf8'), sha256: sha(membersContent), authorized: true },
+        { path: 'downloads/prod-tool-use/1.0.0/samples.jsonl', bytes: Buffer.byteLength(samplesContent, 'utf8'), sha256: sha(samplesContent), authorized: true },
+      ];
+      await writeFile(join(srcDir, 'release.json'), JSON.stringify({
+        schema_version: 1,
+        release_id: 'prod-2026-12-14-v1',
+        data_mode: 'production',
+        published_at: '2026-12-14T00:00:00Z',
+        review_status: 'approved',
+        files: fileList,
+      }, null, 2));
+
+      const imported = importReleaseDirectory({
+        sourceDir: srcDir,
         targetDir: join(targetDir, 'current'),
         mode: 'production',
       });
-      expect(result.dataMode).toBe('production');
-      expect(result.traces).toBe(sourceBundle.traces.length);
-      const imported = loadReleaseBundle(join(targetDir, 'current'));
-      expect(imported.manifest.data_mode).toBe('production');
+      expect(imported.dataMode).toBe('production');
+      expect(imported.releaseId).toBe('prod-2026-12-14-v1');
+
+      // P1-2: stray unregistered file outside downloads/ must also block
+      await writeFile(join(srcDir, 'stray-notes.txt'), 'not listed in release.json');
+      const strayBundle = loadReleaseBundle(srcDir);
+      const strayReport = validateReleaseBundle(strayBundle, validSourceIds);
+      expect(strayReport.valid).toBe(false);
+      expect(strayReport.unauthorized_files).toContain('stray-notes.txt');
+      await rm(join(srcDir, 'stray-notes.txt'));
+
+      // P0-1: mismatched sample.data_mode must block
+      const badSamplesContent = `${JSON.stringify({ ...prodSample, data_mode: 'demo' })}\n`;
+      await writeFile(join(srcDir, 'downloads/prod-tool-use/1.0.0/samples.jsonl'), badSamplesContent);
+      const mismatchBundle = loadReleaseBundle(srcDir);
+      const mismatchReport = validateReleaseBundle(mismatchBundle, validSourceIds);
+      expect(mismatchReport.valid).toBe(false);
+      expect(mismatchReport.blocking_errors.some(e => e.includes('disagrees with release data_mode'))).toBe(true);
     } finally {
+      await rm(srcDir, { recursive: true, force: true });
       await rm(targetDir, { recursive: true, force: true });
     }
+  });
+
+  it('auto-switches /directory/ bucket for ?category=repo, ?hasRuns=1, and mutually exclusive sidebar clicks', () => {
+    const websiteCategories = new Set(['official', 'marketplace', 'directory', 'community']);
+    const repoFilters = readDirectoryFilters(new URLSearchParams('category=repo'), { websiteCategories });
+    expect(repoFilters.bucket).toBe('other');
+
+    const hasRuns1 = readDirectoryFilters(new URLSearchParams('hasRuns=1'), { websiteCategories });
+    expect(hasRuns1.hasRuns).toBe('yes');
+    expect(hasRuns1.bucket).toBe('all');
+
+    const rows: DirectoryRow[] = [
+      { search: 'site a', category: 'official', region: 'cn', trust: 'high', bucket: 'websites', hasRuns: 'yes' },
+      { search: 'repo b', category: 'repo', region: 'global', trust: 'high', bucket: 'other', hasRuns: 'yes' },
+    ];
+    expect(resolveBucketForFilterChange(rows, { ...readDirectoryFilters(new URLSearchParams()), category: 'repo', bucket: 'websites' }, 'category')).toBe('other');
+    expect(resolveBucketForFilterChange(rows, { ...readDirectoryFilters(new URLSearchParams()), hasRuns: 'yes', bucket: 'websites' }, 'hasRuns')).toBe('all');
   });
 });

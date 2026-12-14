@@ -52,7 +52,7 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
 </style>
 
 <script>
-  import { directoryFacets, readDirectoryFilters, writeDirectoryFilters, matchesDirectoryRow } from '../lib/directory-search';
+  import { directoryFacets, readDirectoryFilters, writeDirectoryFilters, matchesDirectoryRow, resolveBucketForFilterChange, type DirectoryRow } from '../lib/directory-search';
   import { updateClientRobots } from '../lib/indexing';
   document.querySelectorAll<HTMLElement>('[data-directory="true"]').forEach(root => {
     const input = root.querySelector<HTMLInputElement>('[data-directory-search]')!;
@@ -64,13 +64,47 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
     const sort = root.querySelector<HTMLSelectElement>('[data-directory-sort]')!;
     const sidebar = root.querySelector<HTMLDetailsElement>('[data-directory-sidebar]')!;
     const hasTabs = root.dataset.hasTabs === 'true';
+    const websiteCategories = new Set<string>(JSON.parse(root.dataset.websiteCategories ?? '[]') as string[]);
     const bucketTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-bucket-tab]')];
     const mobile = window.matchMedia('(max-width: 760px)');
     const setSidebar = () => { sidebar.open = !mobile.matches; };
     setSidebar();
     mobile.addEventListener('change', setSidebar);
-    let state = readDirectoryFilters(new URLSearchParams(location.search));
+
+    const rowData = (row: HTMLElement): DirectoryRow => ({
+      search: row.dataset.search ?? '',
+      category: row.dataset.category ?? '',
+      region: row.dataset.region ?? '',
+      trust: row.dataset.trust ?? '',
+      kind: row.dataset.kind,
+      usecase: row.dataset.usecase,
+      recommended: row.dataset.recommended,
+      hasRuns: row.dataset.hasRuns,
+      bucket: hasTabs ? (row.dataset.bucket ?? 'websites') : 'all',
+    });
+
+    let state = readDirectoryFilters(new URLSearchParams(location.search), { websiteCategories });
     if (!hasTabs) state.bucket = 'all';
+
+    function updateSidebarCounts() {
+      const bucketRows = rows.map(rowData).filter(r => state.bucket === 'all' || r.bucket === state.bucket);
+      root.querySelectorAll<HTMLElement>('[data-facet-all-count]').forEach(el => {
+        el.textContent = String(bucketRows.length);
+      });
+      root.querySelectorAll<HTMLElement>('[data-facet-count]').forEach(el => {
+        const [facet, val] = (el.dataset.facetCount ?? '').split(':');
+        if (!facet || !val) return;
+        const c = bucketRows.filter(r => {
+          if (facet === 'kind' || facet === 'usecase') return (r[facet] ?? '').split(' ').includes(val);
+          return r[facet as 'category' | 'region'] === val;
+        }).length;
+        el.textContent = String(c);
+        const btn = el.closest('button');
+        if (btn && hasTabs) {
+          btn.hidden = c === 0 && state[facet as 'kind' | 'category' | 'region'] !== val;
+        }
+      });
+    }
 
     function render() {
       updateClientRobots();
@@ -84,22 +118,13 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
           button.setAttribute('aria-pressed', String(button.getAttribute(`data-${facet}-filter`) === state[facet]));
         });
       }
+      updateSidebarCounts();
       const active = directoryFacets.filter(facet => state[facet] !== 'all').length;
       activeFilters.textContent = active ? String(active) : '';
       const ordered = [...rows].sort((a, b) => state.sort === 'name' ? (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '', document.documentElement.lang) : state.sort === 'newest' ? (b.dataset.updated ?? '').localeCompare(a.dataset.updated ?? '') || Number(a.dataset.position) - Number(b.dataset.position) : Number(a.dataset.position) - Number(b.dataset.position));
       let visible = 0;
       for (const row of ordered) {
-        row.hidden = !matchesDirectoryRow({
-          search: row.dataset.search ?? '',
-          category: row.dataset.category ?? '',
-          region: row.dataset.region ?? '',
-          trust: row.dataset.trust ?? '',
-          kind: row.dataset.kind,
-          usecase: row.dataset.usecase,
-          recommended: row.dataset.recommended,
-          hasRuns: row.dataset.hasRuns,
-          bucket: hasTabs ? (row.dataset.bucket ?? 'websites') : 'all',
-        }, state);
+        row.hidden = !matchesDirectoryRow(rowData(row), state);
         if (!row.hidden) visible++;
         list.append(row);
       }
@@ -130,17 +155,20 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
     for (const facet of directoryFacets) root.querySelectorAll<HTMLButtonElement>(`[data-${facet}-filter]`).forEach(button => button.addEventListener('click', () => {
       const value = button.getAttribute(`data-${facet}-filter`) ?? 'all';
       state[facet] = state[facet] === value ? 'all' : value;
+      if (hasTabs) {
+        state.bucket = resolveBucketForFilterChange(rows.map(rowData), state, facet);
+      }
       commit();
     }));
     input.addEventListener('input', () => { state.q = input.value; commit(true); });
     sort.addEventListener('change', () => { state.sort = sort.value as typeof state.sort; commit(); });
     root.querySelectorAll('[data-directory-reset]').forEach(button => button.addEventListener('click', () => {
-      state = readDirectoryFilters(new URLSearchParams());
+      state = readDirectoryFilters(new URLSearchParams(), { websiteCategories });
       if (!hasTabs) state.bucket = 'all';
       commit();
       input.focus();
     }));
-    window.addEventListener('popstate', () => { state = readDirectoryFilters(new URLSearchParams(location.search)); if (!hasTabs) state.bucket = 'all'; render(); });
+    window.addEventListener('popstate', () => { state = readDirectoryFilters(new URLSearchParams(location.search), { websiteCategories }); if (!hasTabs) state.bucket = 'all'; render(); });
     document.addEventListener('keydown', event => {
       if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)))) { event.preventDefault(); input.focus(); }
     });

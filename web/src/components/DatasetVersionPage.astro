@@ -111,6 +111,7 @@ const jsonLd = [
   canonicalPath={canonicalPath}
   jsonLd={jsonLd}
   markdownAlternate={`/datasets/${dataset.slug}/${dataset.version}.md`}
+  croissantAlternate={!isWithdrawn ? `/data/v1/datasets/${dataset.slug}/${dataset.version}/croissant.json` : undefined}
 >
   <main id="main-content" class="page-shell">
     <PageHeader
@@ -266,6 +267,7 @@ const jsonLd = [
           <div class="cite-actions">
             <button type="button" class="button secondary btn-sm" data-copy-text={citeText}>{t('Copy citation text', '复制引用文本')}</button>
             <button type="button" class="button secondary btn-sm" data-copy-text={bibtex}>{t('Copy BibTeX', '复制 BibTeX')}</button>
+            <a class="button secondary btn-sm" href="/CITATION.cff">CITATION.cff</a>
           </div>
           <pre class="code-block" style="margin-top: 12px;"><code>{bibtex}</code></pre>
         </section>

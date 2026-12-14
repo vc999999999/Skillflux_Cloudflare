@@ -16,7 +16,8 @@ const zh = lang === "zh";
 const t = (en: string, cn: string) => zh ? cn : en;
 const path = localizePath("/data/", lang);
 const files = getDatasetFiles();
-const manifest = JSON.parse(files.find(file => file.path === "index.json")!.body) as {
+const manifestBody = files.find(file => file.path === "index.json")!.body;
+const manifest = JSON.parse(typeof manifestBody === "string" ? manifestBody : Buffer.from(manifestBody).toString("utf8")) as {
   files: Array<{ path: string; url: string; contentType: string; bytes: number; sha256: string; description: string }>;
 };
 const legacyTopLevel = manifest.files.filter(file =>

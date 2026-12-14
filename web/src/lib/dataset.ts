@@ -35,7 +35,7 @@ export const DATASET = {
   version: '1.0.0',
 } as const;
 
-export interface DatasetFile { path: string; contentType: string; description: string; body: string }
+export interface DatasetFile { path: string; contentType: string; description: string; body: string | Uint8Array }
 
 export function reportPath(id: string): string { return `/skills/${id}/`; }
 
@@ -259,7 +259,7 @@ function renderV1Files(): DatasetFile[] {
         path: `v1/datasets/${ds.slug}/${ds.version}/${fileName}`,
         contentType: file.format === 'jsonl' ? 'application/x-ndjson' : 'application/octet-stream',
         description: `Authorized downloadable samples for ${ds.slug}@${ds.version}.`,
-        body: disk.content,
+        body: file.format === 'jsonl' ? disk.buffer.toString('utf8') : new Uint8Array(disk.buffer),
       });
     }
   }
@@ -303,7 +303,7 @@ function renderV1Files(): DatasetFile[] {
     path: `/data/${file.path}`,
     url: absoluteUrl(`/data/${file.path}`),
     contentType: file.contentType,
-    bytes: Buffer.byteLength(file.body, 'utf8'),
+    bytes: Buffer.byteLength(file.body),
     sha256: createHash('sha256').update(file.body).digest('hex'),
     description: file.description,
   }));
@@ -400,7 +400,7 @@ function render(): DatasetFile[] {
       path: `/data/${file.path}`,
       url: absoluteUrl(`/data/${file.path}`),
       contentType: file.contentType,
-      bytes: Buffer.byteLength(file.body, 'utf8'),
+      bytes: Buffer.byteLength(file.body),
       sha256: createHash('sha256').update(file.body).digest('hex'),
       description: file.description,
     })),

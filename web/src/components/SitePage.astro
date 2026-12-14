@@ -139,7 +139,7 @@ const jsonLd = [
           <section class="prose-block" aria-labelledby="installation-heading">
             <h2 id="installation-heading">{zh ? '获取与使用' : 'Installation and use'}</h2>
             <p>{installation}</p>
-            <p><a href={site.canonicalUrl} rel="noopener noreferrer">{zh ? `阅读 ${siteCopy.name} 原始来源` : `Read the original ${siteCopy.name} source`}</a></p>
+            {safeCanonicalHref && <p><a href={safeCanonicalHref} rel="noopener noreferrer">{zh ? `阅读 ${siteCopy.name} 原始来源` : `Read the original ${siteCopy.name} source`}</a></p>}
           </section>
           {editorial && <>
             <section class="prose-block" data-seo-section="limitations" aria-labelledby="limitations-heading">

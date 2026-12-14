@@ -129,6 +129,22 @@ export function buildCroissantMetadata(
           },
           {
             '@type': 'cr:Field',
+            '@id': `${dataset.slug}-${dataset.version}-samples/task`,
+            name: 'task',
+            description: 'Task metadata object (id, version, title, category, synthetic).',
+            dataType: 'sc:Text',
+            source: { fileObject: { '@id': primaryFileId }, extract: { jsonPath: '$.task' } },
+          },
+          {
+            '@type': 'cr:Field',
+            '@id': `${dataset.slug}-${dataset.version}-samples/skill`,
+            name: 'skill',
+            description: 'Skill metadata object (id, revision, usage).',
+            dataType: 'sc:Text',
+            source: { fileObject: { '@id': primaryFileId }, extract: { jsonPath: '$.skill' } },
+          },
+          {
+            '@type': 'cr:Field',
             '@id': `${dataset.slug}-${dataset.version}-samples/arm`,
             name: 'arm',
             description: 'Experimental arm: with, without, or unknown.',

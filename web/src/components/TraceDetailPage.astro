@@ -192,7 +192,7 @@ const jsonLd = [
                   <input type="checkbox" data-only-errors />
                   <span>{t('Errors only', '仅看错误')}</span>
                 </label>
-                <button type="button" class="button secondary btn-sm" data-expand-all>{t('Expand all outputs', '展开全部上下文')}</button>
+                <button type="button" class="button secondary btn-sm" data-expand-all data-expand-label={t('Expand all outputs', '展开全部上下文')} data-collapse-label={t('Collapse all outputs', '收起全部上下文')}>{t('Expand all outputs', '展开全部上下文')}</button>
               </div>
             )}
           </div>
@@ -203,7 +203,11 @@ const jsonLd = [
               <p>{summaryNote ?? t('This trace carries summary-level coverage only. No fabricated timeline is rendered.', '该运行仅包含摘要级记录，页面严格不绘制虚构的执行时间线。')}</p>
             </div>
           ) : (
-            <ol class="timeline-list" data-timeline-list>
+            <>
+              <p class="timeline-empty-errors" data-empty-errors hidden role="status">
+                {t('No error steps recorded in this trace.', '当前轨迹中没有记录到错误步骤。')}
+              </p>
+              <ol class="timeline-list" data-timeline-list>
               {timeline.map(entry => {
                 const ev = entry.event;
                 const stepUrl = absoluteUrl(`${canonicalPath}#step-${ev.seq}`);
@@ -285,7 +289,8 @@ const jsonLd = [
                   </li>
                 );
               })}
-            </ol>
+              </ol>
+            </>
           )}
         </section>
 
@@ -408,16 +413,23 @@ const jsonLd = [
 <script>
   const onlyErr = document.querySelector<HTMLInputElement>('[data-only-errors]');
   const steps = [...document.querySelectorAll<HTMLElement>('[data-timeline-step]')];
+  const emptyErrorsNotice = document.querySelector<HTMLElement>('[data-empty-errors]');
   const expandBtn = document.querySelector<HTMLButtonElement>('[data-expand-all]');
   onlyErr?.addEventListener('change', () => {
+    let visibleCount = 0;
     for (const step of steps) {
       step.hidden = onlyErr.checked && step.dataset.isError !== 'true';
+      if (!step.hidden) visibleCount++;
+    }
+    if (emptyErrorsNotice) {
+      emptyErrorsNotice.hidden = !(onlyErr.checked && visibleCount === 0);
     }
   });
   let expanded = false;
   expandBtn?.addEventListener('click', () => {
     expanded = !expanded;
     document.querySelectorAll<HTMLDetailsElement>('[data-expandable-output]').forEach(d => { d.open = expanded; });
+    expandBtn.textContent = (expanded ? expandBtn.dataset.collapseLabel : expandBtn.dataset.expandLabel) ?? expandBtn.textContent;
   });
 </script>
 
@@ -441,6 +453,7 @@ const jsonLd = [
   .btn-sm { min-height: 32px; padding: 5px 12px; font-size: .78rem; }
   .summary-only-box { padding: 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--cream); }
   .summary-only-box h3 { margin: 0 0 8px; font-size: 1rem; }
+  .timeline-empty-errors { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cream); font-size: .85rem; color: var(--muted); }
   .timeline-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
   .timeline-step { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-strong); scroll-margin-top: 84px; }
   .timeline-step.is-error { border-color: rgba(155, 36, 18, 0.45); background: #fdf6f5; }

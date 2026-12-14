@@ -10,5 +10,6 @@ export function getStaticPaths() {
 export const GET: APIRoute = ({ props }) => {
   const { file } = props as { file: ReturnType<typeof getDatasetFiles>[number] };
   const charset = file.contentType.startsWith('text/') || file.contentType.includes('json') ? '; charset=utf-8' : '';
-  return new Response(file.body, { headers: { 'Content-Type': `${file.contentType}${charset}` } });
+  const body = typeof file.body === 'string' ? file.body : Buffer.from(file.body);
+  return new Response(body, { headers: { 'Content-Type': `${file.contentType}${charset}` } });
 };
