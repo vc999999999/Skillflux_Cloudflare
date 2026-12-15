@@ -26,7 +26,8 @@ import {
   getReleaseBundle,
   validateReleaseBundle,
 } from './releases';
-import { buildCroissantMetadata } from './croissant';
+import { buildCroissantMetadata, trainingCroissant } from './croissant';
+import { getTrainingCatalog } from './training-catalog';
 
 export const DATASET = {
   name: 'SkillFlux agent skill health and benchmark dataset',
@@ -188,9 +189,7 @@ function renderV1Files(): DatasetFile[] {
       model_visible_output: entry.displayOutput,
       raw_authorized: Boolean(entry.event.raw_authorized),
       raw_output: entry.authorizedRawOutput,
-      payload: entry.event.visibility === 'redacted' || entry.event.visibility === 'raw_only'
-        ? { redacted: true }
-        : entry.event.payload,
+      payload: entry.event.payload,
     }));
     const linkedDatasets = getDatasetsForTrace(trace.trace_id).map(ds => ({
       slug: ds.slug,
@@ -227,8 +226,14 @@ function renderV1Files(): DatasetFile[] {
       release_id: bundle.manifest.release_id,
       data_mode: bundle.manifest.data_mode,
       is_demo: isDemo,
+      training_eligible: false,
       published_at: bundle.manifest.published_at,
-      datasets: bundle.datasets,
+      datasets: isDemo ? bundle.datasets.map(dataset => ({
+        ...dataset,
+        allowed_uses: dataset.allowed_uses.map(use => use.use === 'fine_tuning'
+          ? { ...use, note: 'Format reference only. Do not use for training.', note_zh: '仅供格式参考，不可用于正式训练。' }
+          : use),
+      })) : bundle.datasets,
     }),
   });
 
@@ -259,7 +264,7 @@ function renderV1Files(): DatasetFile[] {
         path: `v1/datasets/${ds.slug}/${ds.version}/${fileName}`,
         contentType: file.format === 'jsonl' ? 'application/x-ndjson' : 'application/octet-stream',
         description: `Authorized downloadable samples for ${ds.slug}@${ds.version}.`,
-        body: file.format === 'jsonl' ? disk.buffer.toString('utf8') : new Uint8Array(disk.buffer),
+        body: new Uint8Array(disk.buffer),
       });
     }
   }
@@ -351,15 +356,26 @@ function render(): DatasetFile[] {
   ];
 
   const v1Files = renderV1Files();
-  const files = [...legacyFiles, ...v1Files];
+  const training = getTrainingCatalog();
+  const files: DatasetFile[] = [
+    ...legacyFiles, ...v1Files,
+    ...training.files.map(({ path, bytes, mediaType }) => ({
+      path, contentType: mediaType, description: 'Training data v2. Verify the catalog status and applicable version license.', body: bytes,
+    })),
+    ...training.releases.map(release => ({
+      path: `v2/datasets/${release.entry.slug}/${release.entry.version}/croissant.json`,
+      contentType: 'application/ld+json', description: 'Croissant 1.0 metadata for the signed version.',
+      body: json(trainingCroissant(release)),
+    })),
+  ];
 
   // Guard against duplicate generated /data/ paths
   const seenPaths = new Set<string>();
   for (const file of files) {
-    if (seenPaths.has(file.path) || file.path === 'index.json') {
+    if (seenPaths.has(file.path.toLowerCase()) || file.path.toLowerCase() === 'index.json') {
       throw new Error(`Duplicate dataset output path detected: /data/${file.path}`);
     }
-    seenPaths.add(file.path);
+    seenPaths.add(file.path.toLowerCase());
   }
 
   const releaseBundle = getReleaseBundle();
@@ -375,6 +391,8 @@ function render(): DatasetFile[] {
     name: DATASET.name,
     version: DATASET.version,
     license: DATASET.license,
+    license_scope: 'Static checks and benchmark measurements only. Read each release license before reuse.',
+    training_v2: { catalog: absoluteUrl('/data/v2/catalog.json'), ...training.stats },
     publisher: SITE.name,
     homepage: absoluteUrl('/data/'),
     methodology: absoluteUrl('/methodology/v1/'),
@@ -382,6 +400,7 @@ function render(): DatasetFile[] {
       release_id: releaseBundle.manifest.release_id,
       data_mode: releaseBundle.manifest.data_mode,
       is_demo: releaseBundle.manifest.data_mode === 'demo',
+      training_eligible: false,
       manifest: absoluteUrl('/data/v1/release.json'),
       traces_index: absoluteUrl('/data/v1/traces-index.json'),
       datasets_catalog: absoluteUrl('/data/v1/datasets.json'),
@@ -415,5 +434,5 @@ export function getDatasetFiles(): DatasetFile[] { return cache ??= render(); }
 export function datasetModified(): string {
   const skillLatest = getSkillViews().filter(view => view.indexable).map(view => view.dateModified).sort().at(-1) ?? '2026-10-29';
   const releaseDate = getReleaseBundle().manifest.published_at.slice(0, 10);
-  return releaseDate > skillLatest ? releaseDate : skillLatest;
+  return [releaseDate, skillLatest, getTrainingCatalog().catalog.generated_at.slice(0, 10)].sort().at(-1)!;
 }

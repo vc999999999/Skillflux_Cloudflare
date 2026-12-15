@@ -1,0 +1,83 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from './PageHeader.astro';
+import Icon from './Icon.astro';
+import { getTrainingCatalog, type CatalogEntry, type TrainingEntry } from '../lib/training-catalog';
+import { evidenceLabel } from '../lib/training-availability';
+import { absoluteUrl } from '../lib/content';
+import { localizePath, type Language } from '../lib/i18n';
+
+type Props = { slug: string; versions: CatalogEntry[]; lang: Language };
+const { slug, versions, lang } = Astro.props;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const live = versions.find((v): v is TrainingEntry => v.status === 'published');
+const title = `${live?.title[lang] ?? slug} · ${t('Versions', '版本历史')}`;
+const description = live
+  ? t('Compare student models and review changes before opening a fixed version.', '比较适用的学生模型与变更说明，再选择固定版本。')
+  : t('There is no current release. Review the withdrawal notices below.', '当前没有可用版本，详情请查看撤回说明。');
+const canonicalPath = localizePath(`/datasets/${slug}/`, lang);
+const { releases } = getTrainingCatalog();
+const stamp = (version: CatalogEntry) => version.status === 'withdrawn' ? version.withdrawn_at : version.published_at;
+const ordered = [...versions].sort((a, b) => Number(b.status === 'published') - Number(a.status === 'published')
+  || stamp(b).localeCompare(stamp(a)));
+const jsonLd = {
+  '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description,
+  url: absoluteUrl(canonicalPath), inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+  dateModified: versions.map(stamp).sort().at(-1),
+};
+---
+<BaseLayout {lang} {title} {description} {canonicalPath} {jsonLd} noindex={!live}>
+  <main id="main-content" class="page-shell">
+    <PageHeader title={live?.title[lang] ?? slug} eyebrow={t('Release history', '版本历史')} lede={description}
+      breadcrumb={[
+        { label: t('Home', '首页'), href: localizePath('/', lang) },
+        { label: t('Training data', '训练数据'), href: localizePath('/data/', lang) },
+        { label: slug },
+      ]} />
+    {ordered.map(item => {
+      const release = releases.find(r => r.entry.slug === slug && r.entry.version === item.version);
+      const isCurrent = item.status === 'published';
+      const revoked = item.status === 'withdrawn';
+      const href = `${canonicalPath}${item.version}/`;
+      return (
+        <section class:list={['version', isCurrent && 'card']}>
+          <div>
+            <h2>v{item.version}
+              <span class={isCurrent ? 'tone-pass' : revoked ? 'tone-fail' : 'tone-warn'}>
+                {isCurrent ? t('Current', '当前版') : revoked ? t('Withdrawn', '已撤回') : t('Superseded', '已被替代')}
+              </span>
+              <time datetime={stamp(item)}>{stamp(item).slice(0, 10)}</time>
+            </h2>
+            <p>{item.status === 'withdrawn' ? item.reason[lang] : release?.manifest.changelog[lang]}</p>
+            {item.status !== 'withdrawn' && <ul class="plain-list">
+              {item.profiles_summary.map(profile => <li>
+                <a href={`${href}?profile=${profile.profile_id}`}>{profile.base_model} · {profile.revision}</a>
+                {' · '}{profile.method} · {evidenceLabel(profile.evidence_level, lang)}
+              </li>)}
+            </ul>}
+          </div>
+          <a class:list={['button', isCurrent ? 'primary' : 'secondary']} href={href}>
+            {revoked ? t('Withdrawal notice', '查看撤回说明') : t('View version', '查看固定版本')} <Icon name="arrow" size={16} />
+          </a>
+        </section>
+      );
+    })}
+  </main>
+</BaseLayout>
+<style>
+  .page-shell { overflow-wrap: anywhere; }
+  .version { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; justify-content: space-between; padding: 24px; border-bottom: 1px solid var(--line); }
+  .version.card { background: var(--panel); border-color: var(--panel-line); box-shadow: var(--glass-shadow); }
+  .version .tone-pass { color: var(--green); background: var(--control); border-color: var(--panel-line); }
+  .version div { flex: 1 1 400px; min-width: 0; }
+  h2 { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0; font: 530 1.25rem var(--font-mono); }
+  h2 span { font: 500 .77rem var(--font-body); border-radius: 12px; padding: 3px 8px; }
+  .plain-list { list-style: none; padding: 0; }
+  .plain-list li { padding: 9px 0; border-top: 1px solid var(--line); }
+  .plain-list li + li { margin: 0; }
+  .plain-list a { color: var(--ink); text-decoration-color: var(--line-hover); }
+  time { font: 400 .85rem var(--font-mono); color: var(--muted); }
+  p { margin: 12px 0; line-height: 1.6; color: var(--muted); font-size: .94rem; }
+  a.button { min-height: 44px; }
+  @media(max-width: 560px) { .version { padding: 16px; } }
+</style>

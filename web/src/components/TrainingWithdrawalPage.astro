@@ -1,0 +1,34 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from './PageHeader.astro';
+import Icon from './Icon.astro';
+import type { CatalogEntry } from '../lib/training-schema';
+import { localLink } from '../lib/training-markdown';
+import { localizePath, type Language } from '../lib/i18n';
+
+type Props = { entry: Extract<CatalogEntry, { status: 'withdrawn' }>; lang: Language };
+const { entry, lang } = Astro.props;
+const { slug, version, withdrawn_at, replacement_url } = entry;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const title = `${t('Withdrawn', '版本已撤回')} · ${slug} v${version}`;
+---
+<BaseLayout {lang} {title} description={entry.reason[lang]} noindex markdownAlternate={`/datasets/${slug}/${version}.md`}>
+  <main id="main-content" class="page-shell" data-withdrawn>
+    <PageHeader title={t('Release withdrawn', '版本已撤回')} eyebrow={`${slug} · v${version}`} lede={entry.reason[lang]}
+      breadcrumb={[
+        { label: t('Home', '首页'), href: localizePath('/', lang) },
+        { label: t('Training data', '训练数据'), href: localizePath('/data/', lang) },
+        { label: slug, href: localizePath(`/datasets/${slug}/`, lang) },
+        { label: `v${version}` },
+      ]}>
+      <p class="page-meta">{t('Withdrawn on', '撤回日期')} · <time datetime={withdrawn_at}>{withdrawn_at.slice(0, 10)}</time></p>
+    </PageHeader>
+    <p class="section-note">{t('Distribution has stopped. We cannot recall copies already downloaded. Stop using this version, including cached files.', '本版本已停止分发。已下载的副本无法远程收回，请停止使用本版本及其缓存文件。')}</p>
+    {replacement_url && <a class="button primary" href={localizePath(localLink(replacement_url), lang)}>{t('Review replacement', '查看替代版本')}<Icon size={16} /></a>}
+  </main>
+</BaseLayout>
+<style>
+  main { max-width: 800px; overflow-wrap: anywhere; }
+  .section-note { border-radius: var(--radius-lg); border: 1px solid var(--panel-line); background: var(--panel); padding: 18px 20px; margin: 0 0 24px; line-height: 1.75; }
+  time { font-family: var(--font-mono); }
+</style>

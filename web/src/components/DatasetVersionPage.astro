@@ -1,11 +1,12 @@
 ---
+import ArchiveSection from './ArchiveSection.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from './PageHeader.astro';
 import Icon from './Icon.astro';
 import { SITE } from '../config';
 import { absoluteUrl } from '../lib/content';
 import { localizePath, type Language } from '../lib/i18n';
-import { getDatasetMembers, getDatasetSamples, getReleaseBundle, getTraceById } from '../lib/releases';
+import { getDatasetMembers, getDatasetSamples, getReleaseBundle, getTraceById, safeExternalHref } from '../lib/releases';
 import type { DatasetVersion } from '../lib/release-schema';
 
 type Props = { dataset: DatasetVersion; lang: Language };
@@ -14,11 +15,14 @@ const zh = lang === 'zh';
 const t = (en: string, cn: string) => zh ? cn : en;
 
 const bundle = getReleaseBundle();
-const isDemo = bundle.manifest.data_mode === 'demo';
 const isWithdrawn = dataset.status === 'withdrawn';
-const members = getDatasetMembers(dataset.slug, dataset.version);
+const members = isWithdrawn ? [] : getDatasetMembers(dataset.slug, dataset.version);
 const samples = isWithdrawn ? [] : getDatasetSamples(dataset.slug, dataset.version);
+const previews = samples.slice(0, 3);
+const isDemo = bundle.manifest.data_mode === 'demo' || samples.some(s => s.data_mode === 'demo' || s.task.synthetic);
+const replacement = dataset.status === 'superseded' && bundle.datasets.find(item => item.slug === dataset.slug && item.status === 'published');
 const authorizedFiles = isWithdrawn ? [] : dataset.files.filter(f => f.authorized !== false);
+const licenseLink = safeExternalHref(dataset.license);
 
 // Compute dynamic model, agent & missingness distributions from linked traces
 const linkedTraces = [...new Set(members.map(m => m.trace_id))]
@@ -38,7 +42,7 @@ const missingRate = linkedTraces.length > 0 ? `${((missingTraces / linkedTraces.
 const canonicalPath = localizePath(`/datasets/${dataset.slug}/${dataset.version}/`, lang);
 const croissantUrl = absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/croissant.json`);
 const primaryDownload = authorizedFiles[0];
-const downloadAbsolute = primaryDownload ? absoluteUrl(primaryDownload.url) : absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/samples.jsonl`);
+const downloadAbsolute = primaryDownload ? absoluteUrl(primaryDownload.url) : '';
 const primarySha = primaryDownload?.sha256 ?? '';
 
 const pySnippet = `import json, urllib.request\n\nurl = "${downloadAbsolute}"\nrows = [json.loads(line) for line in urllib.request.urlopen(url)]\nprint(f"Loaded {len(rows)} samples; first trace_id={rows[0]['trace_id']}")`;
@@ -57,13 +61,14 @@ const bibtex = `@dataset{skillflux_${dataset.slug.replaceAll('-', '_')}_${datase
 const citeText = `SkillFlux (${dataset.published_at.slice(0, 10)}). ${dataset.title}, v${dataset.version}. ${absoluteUrl(canonicalPath)}.`;
 
 const title = `${zh ? (dataset.title_zh ?? dataset.title) : dataset.title} (v${dataset.version})`;
-const description = zh ? (dataset.description_zh ?? dataset.description) : dataset.description;
+const description = isDemo ? t('Synthetic examples of the v1 trace format. They provide no evidence of model performance.', 'v1 轨迹格式演示。合成示例，不能据此判断模型效果。') :
+  t('Historical run records. ', '历史运行记录。') + (zh ? (dataset.description_zh ?? dataset.description) : dataset.description);
 const kb = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 
 const jsonLd = [
   {
     '@context': 'https://schema.org',
-    '@type': 'Dataset',
+    '@type': primaryDownload && !isDemo ? 'Dataset' : 'WebPage',
     name: title,
     description,
     url: absoluteUrl(canonicalPath),
@@ -77,7 +82,7 @@ const jsonLd = [
     creator: { '@type': 'Organization', name: SITE.name, url: SITE.url },
     publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
     ...(dataset.temporal_coverage ? { temporalCoverage: `${dataset.temporal_coverage.start}/${dataset.temporal_coverage.end}` } : {}),
-    distribution: authorizedFiles.length > 0
+    distribution: primaryDownload && !isDemo
       ? authorizedFiles.map(f => ({
           '@type': 'DataDownload',
           encodingFormat: f.format === 'jsonl' ? 'application/x-ndjson' : 'application/octet-stream',
@@ -85,19 +90,14 @@ const jsonLd = [
           name: `${dataset.slug}-v${dataset.version}.${f.format}`,
           sha256: f.sha256,
         }))
-      : [{
-          '@type': 'DataDownload',
-          encodingFormat: 'application/json',
-          contentUrl: absoluteUrl('/data/v1/datasets.json'),
-          name: 'datasets.json',
-        }],
+      : undefined,
   },
   {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: t('Home', '首页'), item: absoluteUrl(localizePath('/', lang)) },
-      { '@type': 'ListItem', position: 2, name: t('Datasets', '数据集'), item: absoluteUrl(localizePath('/data/', lang)) },
+      { '@type': 'ListItem', position: 2, name: t('Training data', '训练数据'), item: absoluteUrl(localizePath('/data/', lang)) },
       { '@type': 'ListItem', position: 3, name: dataset.slug, item: absoluteUrl(localizePath(`/datasets/${dataset.slug}/`, lang)) },
       { '@type': 'ListItem', position: 4, name: `v${dataset.version}`, item: absoluteUrl(canonicalPath) },
     ],
@@ -110,36 +110,57 @@ const jsonLd = [
   description={description}
   canonicalPath={canonicalPath}
   jsonLd={jsonLd}
+  noindex={isDemo || !primaryDownload}
   markdownAlternate={`/datasets/${dataset.slug}/${dataset.version}.md`}
   croissantAlternate={!isWithdrawn ? `/data/v1/datasets/${dataset.slug}/${dataset.version}/croissant.json` : undefined}
 >
-  <main id="main-content" class="page-shell">
+  <main id="main-content" class="page-shell archive">
     <PageHeader
-      title={zh ? (dataset.title_zh ?? dataset.title) : dataset.title}
-      eyebrow={`${t('DATA CARD', '数据集卡片')} · ${dataset.slug} v${dataset.version}`}
+      title={(zh ? (dataset.title_zh ?? dataset.title) : dataset.title).replace(/(?:数据集)?（演示）$| \(Demo(?: v[\d.]+)?\)$/, '')}
+      eyebrow={`${isDemo ? t('FORMAT DEMO', '格式演示') : t('HISTORICAL RUNS', '历史运行记录')} · v${dataset.version}`}
       lede={description}
       breadcrumb={[
         { label: t('Home', '首页'), href: localizePath('/', lang) },
-        { label: t('Datasets', '数据集'), href: localizePath('/data/', lang) },
+        { label: t('Training data', '训练数据'), href: localizePath('/data/', lang) },
         { label: dataset.slug, href: localizePath(`/datasets/${dataset.slug}/`, lang) },
         { label: `v${dataset.version}` },
       ]}
     >
-      <div class="detail-badges">
-        <span>{t('Status:', '状态：')} <code>{dataset.status}</code></span>
-        <span>{t('Purpose:', '用途：')} <code>{dataset.purpose}</code></span>
-        <span>{dataset.sample_count} {t('samples', '条样本')}</span>
-        <span>{dataset.license_name ?? dataset.license}</span>
-        {isDemo && <span class="tone-warn">DEMO FIXTURE</span>}
-      </div>
+      {replacement && <p class="page-meta">
+        {t('Superseded by ', '已被新版替代，查看 ')}
+        <a href={localizePath(`/datasets/${dataset.slug}/${replacement.version}/`, lang)}>v{replacement.version}</a>
+      </p>}
+      {!isWithdrawn && <>
+        <div class="demo-alert" role="note">
+          <Icon name="layers" size={17} />
+          <p>{t('Runs can depend on the original Skill and its scripts. No student training demonstration or verified transfer is available here.', '原始运行可能依赖原 Skill 和专用脚本。暂未提供训练示范，未验证学生模型的迁移效果。')}</p>
+        </div>
+        <div class="cite-actions">
+          {primaryDownload && <a class="button primary" data-v1-download href={primaryDownload.url}><Icon name="code" size={16} />
+            {isDemo ? t('View example file', '查看示例文件') : t('Download archive', '下载归档')} <small>{kb(primaryDownload.bytes)}</small>
+          </a>}
+          {samples.length > 0 && <a class="button secondary" href="#samples-lineage">{t('Trace a record', '查看记录与来源')} <Icon name="arrow" size={16} /></a>}
+        </div>
+        <p class="page-meta">{dataset.sample_count} {t('records', '条记录')} · {dataset.license_name ?? dataset.license} · <time datetime={dataset.published_at}>{dataset.published_at.slice(0, 10)}</time></p>
+      </>}
+      <Fragment slot="aside">
+        {previews.length > 0 && <div class="preview-panel">
+          <p class="preview-head"><Icon name="tasks" size={17} /> {t('Teacher runs', '教师运行')}<code>v{dataset.version}</code></p>
+          {previews.map(row => (
+            <a href={localizePath(`/traces/${row.trace_id}/`, lang)}>
+              <div>
+                <code>{row.sample_id}</code>
+                <span>{zh ? getTraceById(row.trace_id)?.task.title_zh ?? row.task.title : row.task.title}</span>
+              </div>
+              <small>{row.verification.verdict === 'pass' ? t('Passed', '通过') :
+                row.verification.verdict === 'fail' ? t('Failed', '失败') : t('Ungraded', '未评分')}</small>
+              <Icon name="arrow" size={15} />
+            </a>
+          ))}
+          <p class="preview-foot">{t('Teacher verification only. No supervision labels.', '仅展示教师核验结果，未提供监督标签。')}</p>
+        </div>}
+      </Fragment>
     </PageHeader>
-
-    {isDemo && (
-      <div class="demo-alert" role="note">
-        <Icon name="alert" size={16} />
-        <p><strong>{t('Demo Fixture Dataset (data_mode="demo"):', '演示夹具数据集（data_mode="demo"）：')}</strong> {t('Built for structural verification and pipeline testing; replace with production runs via `npm run release:import`.', '仅用于结构与管线验证，正式研究与训练前请通过 `npm run release:import` 替换为真实生产数据集。')}</p>
-      </div>
-    )}
 
     {isWithdrawn && (
       <div class="withdrawn-alert" role="alert">
@@ -147,11 +168,45 @@ const jsonLd = [
       </div>
     )}
 
-    <div class="detail-grid">
+    {!isWithdrawn && <div class="detail-grid">
       <article>
+        <!-- Inline Sample Preview + Lineage -->
+        <section class="prose-block" id="samples-lineage">
+          <h2>{t('Records and original runs', '记录与来源')}</h2>
+          <p>{t('Expand a record to view the raw messages and the linked run.', '展开记录，查看原始消息和关联的执行过程。')}</p>
+          {samples.length > 0 && (
+            <div class="sample-previews">
+              {previews.map(sample => (
+                <details class="sample-card" id={`sample-${sample.sample_id}`}>
+                  <summary><code>{sample.sample_id}</code> · {sample.arm} · {sample.verification.verdict}</summary>
+                  <a href={localizePath(`/traces/${sample.trace_id}/`, lang)}>{t('View teacher run', '查看教师运行')} · <code>{sample.trace_id}</code></a>
+                  {isDemo && sample.sample_id === 'sample-er-001' && <p>{t('The assistant message summarizes progress. The structured tool calls needed to demonstrate formula repair are absent.', '助手消息只有执行状态，缺少演示公式修复所需的结构化工具调用。')}</p>}
+                  <pre class="code-block"><code>{JSON.stringify(sample, null, 2)}</code></pre>
+                </details>
+              ))}
+            </div>
+          )}
+          <ArchiveSection title={t('Record and trace IDs', '查看样本与轨迹对应表')}>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead><tr><th scope="col">sample_id</th><th scope="col">trace_id</th><th scope="col">{t('Split', '划分')}</th><th scope="col">{t('Note', '说明')}</th></tr></thead>
+              <tbody>
+                {members.map(m => (
+                  <tr id={previews.some(s => s.sample_id === m.sample_id) ? undefined : `sample-${m.sample_id}`}>
+                    <th scope="row"><code>{m.sample_id}</code></th>
+                    <td><a href={localizePath(`/traces/${m.trace_id}/`, lang)}><code>{m.trace_id}</code></a></td>
+                    <td><code>{m.split ?? '—'}</code></td>
+                    <td>{m.note ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          </ArchiveSection>
+        </section>
+
         <!-- Datasheet & Scope -->
-        <section class="prose-block" id="datasheet">
-          <h2>{t('1. Datasheet & Collection Scope', '1. 数据说明与采集范围')}</h2>
+        <ArchiveSection id="datasheet" title={t('Collection scope', '数据说明与采集范围')}>
           <div class="table-scroll">
             <table class="data-table">
               <tbody>
@@ -162,16 +217,16 @@ const jsonLd = [
                 <tr><th scope="row">{t('Agent distribution', 'Agent 分布')}</th><td>{agentDist.map(([name, c]) => `${name} (${c})`).join(' · ') || '—'}</td></tr>
                 <tr><th scope="row">{t('Missingness rate', '字段缺失率')}</th><td>{missingRate}</td></tr>
                 <tr><th scope="row">{t('Deduplication policy', '去重口径')}</th><td>{zh ? (dataset.dedup_policy_zh ?? dataset.dedup_policy) : dataset.dedup_policy}</td></tr>
-                <tr><th scope="row">{t('Filter rules', '筛选规则')}</th><td>{zh ? (dataset.filter_rules_zh ?? dataset.filter_rules) : dataset.filter_rules}</td></tr>
+                <tr><th scope="row">{t('Filter rules', '筛选规则')}</th><td>{isDemo ? t('Synthetic runs may include failed or ungraded tasks.', '合成记录中可能包含失败或未评分任务。') : zh ? (dataset.filter_rules_zh ?? dataset.filter_rules) : dataset.filter_rules}</td></tr>
               </tbody>
             </table>
           </div>
-        </section>
+        </ArchiveSection>
 
         <!-- License & Allowed Uses -->
-        <section class="prose-block" id="allowed-uses">
-          <h2>{t('2. License & Allowed Uses Matrix', '2. 许可与允许用途矩阵')}</h2>
-          <p>{t('License:', '许可证：')} <a href={dataset.license} rel="noopener noreferrer">{dataset.license_name ?? dataset.license}</a></p>
+        <ArchiveSection id="allowed-uses" title={t('License and allowed uses', '许可与允许用途')}>
+          <p>{t('License', '许可证')} · {licenseLink ? <a href={licenseLink} rel="noopener noreferrer">{dataset.license_name ?? dataset.license}</a> : dataset.license_name ?? dataset.license}</p>
+          {isDemo && <p>{t('These terms describe legal permissions only. This synthetic archive has no verified training profiles.', '下表只说明许可范围。这份合成归档没有经过训练验证的模型配置。')}</p>}
           <div class="table-scroll">
             <table class="data-table">
               <thead><tr><th scope="col">{t('Use case', '用途')}</th><th scope="col">{t('Allowed', '是否允许')}</th><th scope="col">{t('Notes', '说明')}</th></tr></thead>
@@ -180,29 +235,27 @@ const jsonLd = [
                   <tr>
                     <th scope="row"><code>{u.use}</code></th>
                     <td><span class={`verdict-chip ${u.allowed ? 'tone-pass' : 'tone-fail'}`}>{u.allowed ? t('Allowed', '允许') : t('Not allowed', '不允许')}</span></td>
-                    <td>{zh ? (u.note_zh ?? u.note ?? '—') : (u.note ?? '—')}</td>
+                    <td>{isDemo && ['fine_tuning', 'pretraining'].includes(u.use) ? t('License scope only. Use these examples for format reference.', '仅表示许可范围。合成示例仅供格式参考。') : zh ? (u.note_zh ?? u.note ?? '—') : (u.note ?? '—')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </section>
+        </ArchiveSection>
 
         <!-- Biases & Scope -->
-        <section class="prose-block" id="biases">
-          <h2>{t('3. Known Biases & Scope', '3. 已知偏差与适用范围')}</h2>
+        <ArchiveSection id="biases" title={t('Scope and limitations', '适用范围与局限')}>
           <h3>{t('Known biases', '已知偏差')}</h3>
-          <ul class="plain-list">{(zh ? (dataset.known_biases_zh ?? dataset.known_biases) : dataset.known_biases).map(item => <li>{item}</li>)}</ul>
+          <ul class="plain-list">{(isDemo ? [description] : zh ? (dataset.known_biases_zh ?? dataset.known_biases) : dataset.known_biases).map(item => <li>{item}</li>)}</ul>
           <h3>{t('Intended uses', '适用场景')}</h3>
           <ul class="plain-list">{(zh ? (dataset.intended_uses_zh ?? dataset.intended_uses) : dataset.intended_uses).map(item => <li>{item}</li>)}</ul>
           <h3>{t('Out-of-scope uses', '不适用场景')}</h3>
-          <ul class="plain-list">{(zh ? (dataset.out_of_scope_uses_zh ?? dataset.out_of_scope_uses) : dataset.out_of_scope_uses).map(item => <li>{item}</li>)}</ul>
-        </section>
+          <ul class="plain-list">{(isDemo ? [t('Inferring model performance or training a production model.', '推断模型表现或训练生产模型。')] : zh ? (dataset.out_of_scope_uses_zh ?? dataset.out_of_scope_uses) : dataset.out_of_scope_uses).map(item => <li>{item}</li>)}</ul>
+        </ArchiveSection>
 
         <!-- Quick Load Snippets -->
         {!isWithdrawn && primaryDownload && (
-          <section class="prose-block" id="load-code">
-            <h2>{t('4. One-Click Load Code', '4. 一键复制加载代码')}</h2>
+          <ArchiveSection id="load-code" title={t('Read the archive', '读取归档文件')}>
             <div class="code-tabs" data-code-tabs>
               <div class="tab-buttons" role="tablist">
                 <button type="button" role="tab" aria-selected="true" data-tab="py">Python</button>
@@ -227,60 +280,28 @@ const jsonLd = [
                 <button type="button" class="button secondary btn-sm copy-code-btn" data-copy-text={curlSnippet}>{t('Copy curl command', '复制 curl 命令')}</button>
               </div>
             </div>
-          </section>
+          </ArchiveSection>
         )}
 
-        <!-- Inline Sample Preview + Lineage -->
-        <section class="prose-block" id="samples-lineage">
-          <h2>{t('5. Sample Preview & Sample-to-Trace Lineage', '5. 脱敏样本预览与轨迹血缘')}</h2>
-          {samples.length > 0 && (
-            <div class="sample-previews">
-              {samples.slice(0, 3).map(sample => (
-                <details class="sample-card">
-                  <summary><code>{sample.sample_id}</code> ← <a href={localizePath(`/traces/${sample.trace_id}/`, lang)}><code>{sample.trace_id}</code></a> · {sample.arm} · {sample.verification.verdict}</summary>
-                  <pre class="code-block"><code>{JSON.stringify(sample, null, 2)}</code></pre>
-                </details>
-              ))}
-            </div>
-          )}
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead><tr><th scope="col">sample_id</th><th scope="col">trace_id</th><th scope="col">{t('Split', '划分')}</th><th scope="col">{t('Note', '说明')}</th></tr></thead>
-              <tbody>
-                {members.map(m => (
-                  <tr>
-                    <th scope="row"><code>{m.sample_id}</code></th>
-                    <td><a href={localizePath(`/traces/${m.trace_id}/`, lang)}><code>{m.trace_id}</code></a></td>
-                    <td><code>{m.split ?? '—'}</code></td>
-                    <td>{m.note ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
         <!-- Citation -->
-        <section class="prose-block" id="citation">
-          <h2>{t('6. Citation & BibTeX', '6. 引用方式与 BibTeX')}</h2>
+        <ArchiveSection id="citation" title={t('Citation and BibTeX', '引用方式与 BibTeX')}>
           <pre class="code-block"><code>{citeText}</code></pre>
           <div class="cite-actions">
-            <button type="button" class="button secondary btn-sm" data-copy-text={citeText}>{t('Copy citation text', '复制引用文本')}</button>
-            <button type="button" class="button secondary btn-sm" data-copy-text={bibtex}>{t('Copy BibTeX', '复制 BibTeX')}</button>
+            <button type="button" class="button secondary btn-sm" data-copy-text={citeText}><Icon name="copy" size={15} />{t('Copy citation text', '复制引用文本')}</button>
+            <button type="button" class="button secondary btn-sm" data-copy-text={bibtex}><Icon name="copy" size={15} />{t('Copy BibTeX', '复制 BibTeX')}</button>
             <a class="button secondary btn-sm" href="/CITATION.cff">CITATION.cff</a>
           </div>
           <pre class="code-block" style="margin-top: 12px;"><code>{bibtex}</code></pre>
-        </section>
+        </ArchiveSection>
       </article>
 
       <aside class="detail-side">
-        <section class="side-box">
-          <h2>{t('Downloads & Checksums', '文件下载与校验')}</h2>
+        <ArchiveSection title={t('Downloads & Checksums', '文件下载与校验')}>
           {authorizedFiles.length > 0 ? (
             <ul class="dl-list">
               {authorizedFiles.map(file => (
                 <li>
-                  <a class="button primary" href={file.url}>{t('Download', '下载')} ({file.format.toUpperCase()}, {kb(file.bytes)})</a>
+                  <a class="button secondary" href={file.url}>{isDemo ? t('Example file', '示例文件') : t('Download', '下载')} ({file.format.toUpperCase()}, {kb(file.bytes)})</a>
                   <small>SHA-256: <code>{file.sha256}</code></small>
                 </li>
               ))}
@@ -288,23 +309,28 @@ const jsonLd = [
           ) : (
             <p>{t('No downloadable files available for this version.', '本版本暂无可下载文件。')}</p>
           )}
-        </section>
+        </ArchiveSection>
 
-        <section class="side-box">
-          <h2>{t('Machine Metadata', '机器可读元数据')}</h2>
+        <ArchiveSection title={t('Machine Metadata', '机器可读元数据')}>
           <ul class="plain-list">
             {!isWithdrawn && <li><a href={croissantUrl}>Croissant 1.0 JSON-LD</a></li>}
             {!isWithdrawn && <li><a href={`/data/v1/datasets/${dataset.slug}/${dataset.version}/members.jsonl`}>members.jsonl</a></li>}
             <li><a href={`/datasets/${dataset.slug}/${dataset.version}.md`}>Markdown (.md)</a></li>
             <li><a href="/data/v1/datasets.json">/data/v1/datasets.json</a></li>
           </ul>
-        </section>
+        </ArchiveSection>
       </aside>
-    </div>
+    </div>}
   </main>
 </BaseLayout>
 
 <script>
+  const showSample = () => {
+    const item = document.getElementById(location.hash.slice(1));
+    if (item instanceof HTMLDetailsElement && item.classList.contains('sample-card')) item.open = true;
+  };
+  showSample();
+  window.addEventListener('hashchange', showSample);
   document.querySelectorAll<HTMLElement>('[data-code-tabs]').forEach(root => {
     const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
     const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
@@ -317,23 +343,59 @@ const jsonLd = [
 </script>
 
 <style>
-  .demo-alert { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 20px; padding: 12px 16px; border: 1px solid rgba(122, 75, 0, 0.35); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
+  .archive :global(.page-header-grid) { align-items: center; gap: clamp(32px, 5vw, 74px); padding: 26px 0 16px; }
+  .archive :global(.page-header-aside) { width: min(36vw, 390px); max-width: none; }
+  .archive :global(.page-title) { font-size: clamp(2rem,3.4vw,3.15rem); font-weight: 620; text-wrap: balance; }
+  .demo-alert { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 24px; color: var(--muted); font-size: .89rem; line-height: 1.7; max-width: 62ch; }
+  .demo-alert :global(svg) { flex: none; margin-top: 3px; color: var(--faint); }
+  .preview-panel { border-radius: var(--radius-lg); background: var(--panel); border: 1px solid var(--panel-line); overflow: hidden; box-shadow: var(--glass-shadow); }
+  .preview-panel > * { display: flex; align-items: center; margin: 0; gap: 10px; padding: 16px 20px; line-height: 1.5; }
+  .preview-head { font-size: .93rem; font-weight: 560; }
+  .preview-head :global(svg) { color: var(--accent); }
+  .preview-panel code { font: 400 .75rem var(--font-mono); color: var(--faint); }
+  .preview-head code { margin-left: auto; }
+  .preview-panel a { border-top: 1px solid var(--line); text-decoration: none; font-size: .87rem; transition: background-color .15s; }
+  .preview-panel a:hover { background: var(--cream-hover); }
+  .preview-panel a :global(svg) { color: var(--muted); flex: none; transition: transform .15s; }
+  .preview-panel a:hover :global(svg) { transform: translateX(2px); color: var(--ink); }
+  .preview-panel a div { display: grid; gap: 5px; flex: 1 1 auto; min-width: 0; }
+  .preview-panel small { color: var(--muted); font-size: .73rem; background: var(--control); border: 1px solid var(--panel-line); padding: 2px 8px; border-radius: 7px; white-space: nowrap; }
+  .preview-foot { border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
+  .page-shell { overflow-wrap: anywhere; }
+  .sample-card, #samples-lineage, tr[id] { scroll-margin-top: 80px; }
+  .sample-card:target { border-color: var(--primary); }
+  #datasheet th { font-weight: 460; color: var(--muted); width: 28%; }
+  #datasheet .data-table { line-height: 1.6; }
+  .code-block { white-space: pre; overflow: auto; }
+  .button, .tab-buttons button { min-height: 44px; }
   .demo-alert p { margin: 0; }
   .withdrawn-alert { margin-bottom: 20px; padding: 14px 16px; border: 1px solid rgba(155, 36, 18, 0.4); border-radius: var(--radius-md); background: var(--fail-subtle); color: var(--fail); font-size: .88rem; }
   .verdict-chip { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); font-size: .76rem; font-weight: 600; }
   .code-tabs { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-strong); padding: 14px; }
   .tab-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .tab-buttons button { border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius-sm); padding: 6px 12px; font-size: .8rem; font-weight: 500; color: var(--muted); }
-  .tab-buttons button[aria-selected="true"] { background: var(--ink); color: var(--paper-strong); border-color: var(--ink); }
+  .tab-buttons button { border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 6px 12px; font-size: .8rem; font-weight: 500; color: var(--muted); }
+  .tab-buttons button:hover { background: var(--cream); color: var(--ink); }
+  .tab-buttons button[aria-selected="true"] { background: var(--control); color: var(--ink); border-color: var(--panel-line); box-shadow: var(--control-edge); }
   .copy-code-btn { margin-top: 10px; }
-  .btn-sm { min-height: 34px; padding: 6px 12px; font-size: .8rem; }
-  .sample-previews { display: grid; gap: 10px; margin-bottom: 18px; }
-  .sample-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-strong); }
-  .sample-card summary { cursor: pointer; font-size: .86rem; }
+  .btn-sm { padding: 6px 12px; font-size: .8rem; }
+  .sample-previews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0 18px; }
+  .sample-card { padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-strong); }
+  .sample-card summary { cursor: pointer; font-size: .86rem; min-height: 44px; padding: 12px 0; }
+  .sample-card a { display: inline-block; min-height: 44px; padding: 10px 0; font-size: .84rem; }
   .sample-card pre { margin-top: 10px; max-height: 320px; overflow: auto; }
   .cite-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .cite-actions .primary { min-height: 46px; font-weight: 600; }
+  .cite-actions .primary small { font: 470 .72rem var(--font-mono); opacity: .76; }
+  .cite-actions .primary:active { transform: translateY(1px) scale(.985); }
   .dl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   .dl-list .button { width: 100%; }
   .dl-list small { display: block; margin-top: 6px; font-size: .74rem; color: var(--muted); overflow-wrap: anywhere; }
   h3 { margin: 20px 0 8px; font-size: 1rem; font-weight: 600; }
+  @media (max-width: 900px) {
+    .archive :global(.page-header-grid) { padding: 0; gap: 22px; }
+    .archive :global(.page-header-aside) { width: 100%; }
+    .archive :global(.page-title) { font-size: 1.85rem; }
+    .preview-panel > * { padding: 12px 14px; }
+    .cite-actions .button { font-size: .82rem; padding: 8px 10px; flex: 1 1 auto; }
+  }
 </style>

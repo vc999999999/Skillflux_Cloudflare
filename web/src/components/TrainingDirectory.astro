@@ -1,0 +1,295 @@
+---
+import Icon from './Icon.astro';
+import TrainingCard from './TrainingCard.astro';
+import { localizePath, type Language } from '../lib/i18n';
+import { getTrainingCatalog } from '../lib/training-catalog';
+import { evidenceLabel } from '../lib/training-availability';
+import { filterKeys, profileIndex } from '../lib/training-filters';
+import { trainingEntries } from '../lib/search-index';
+import { getDatasetsForTrace, getReleaseBundle } from '../lib/releases';
+import { getSiteBySlug } from '../lib/content';
+import { getIndexableSkillViews } from '../lib/skills';
+import type { EvidenceLevel } from '../lib/training-schema';
+
+const { lang } = Astro.props as { lang: Language };
+const zh = lang === 'zh';
+const t = (en: string, cn: string) => zh ? cn : en;
+const href = (path: string) => localizePath(path, lang);
+const { releases } = getTrainingCatalog();
+const sorted = [...releases].sort((a,b) => Number(b.entry.status === 'published') - Number(a.entry.status === 'published')
+  || Number(b.profiles.some(p => p.canTrain)) - Number(a.profiles.some(p => p.canTrain))
+  || b.entry.published_at.localeCompare(a.entry.published_at));
+const published = sorted.filter(r => r.entry.status === 'published');
+const profiles = sorted.flatMap(release => {
+  const links = trainingEntries(release, lang);
+  return release.entry.profiles_summary.map((profile, i) => profileIndex(release.entry, profile, links[i]!));
+});
+const capabilities = new Map(sorted.flatMap(r => r.entry.capabilities.map(cap => [cap.capability_id, cap.name[lang]])));
+const labels = {
+  capability: t('Capability', '能力'), task: t('Task', '任务'), model: t('Base model', '基座模型'),
+  skill: t('Original Skill', '原 Skill 依赖'), method: t('Method', '训练方法'), license: t('License', '授权'),
+  evidence: t('Evidence', '证据等级'), language: t('Language', '数据语言'), version: t('Version', '版本'),
+};
+const optionLabel = (key: typeof filterKeys[number], value: string) => {
+  if (key === 'capability') return capabilities.get(value);
+  if (key === 'skill') return value === 'required' ? t('Required', '依赖原 Skill') : t('Independent', '无需原 Skill');
+  if (key === 'evidence') return evidenceLabel(value as EvidenceLevel, lang);
+  return value;
+};
+const mainKeys = ['model', 'method', 'skill', 'evidence'];
+const extraKeys = filterKeys.filter(key => !mainKeys.includes(key));
+const fields = [...filterKeys.filter(key => mainKeys.includes(key)), ...extraKeys];
+const { traces, manifest } = getReleaseBundle();
+const demo = !published.length && manifest.data_mode === 'demo' && manifest.review_status === 'approved'
+  ? traces.find(trace => trace.trace_id === 'demo-trace-001' && trace.task.synthetic && trace.skill.id === 'anthropics-skills-xlsx')
+  : undefined;
+const report = demo && getIndexableSkillViews().find(view => view.skill.id === demo.skill.id);
+const source = report && getSiteBySlug(report.skill.sourceSiteSlug);
+const format = demo && getDatasetsForTrace(demo.trace_id).find(ds => ds.status === 'published' && ds.slug === 'error-recovery-traces');
+---
+<section class="catalog" data-training-directory data-lang={lang} aria-label={t('Search by capability', '按能力查找')}>
+  <form hidden id="training-filters" action={href('/data/')} method="get" role="search">
+    <div class="search">
+      <label><Icon name="search" size={20}/><span class="sr-only">{t('Search training packs, reports and sources', '搜索训练包、报告与来源')}</span>
+        <input type="search" name="q" maxlength="200" placeholder={t('Excel, formulas…', 'Excel、公式检查…')} autocomplete="off" />
+      </label>
+      <button type="submit" class="button primary">{t('Search', '搜索')} <Icon size={16} /></button>
+    </div>
+    {profiles.length > 0 && <div class="facets">
+      {fields.map((key, i) => <>
+        {i === mainKeys.length && <button type="button" id="more-training-filters" class="button secondary"
+          aria-controls={extraKeys.map(key => 'filter-' + key).join(' ')} aria-expanded="false">
+          <Icon name="sliders-horizontal" size={16} />
+          {t('More filters', '更多筛选')}<Icon name="chevron-down" class="chevron" size={16} />
+        </button>}
+        <label id={`filter-${key}`} data-extra={extraKeys.includes(key) || undefined}>{labels[key]}
+        <select name={key}>
+          <option value="">{t('All', '全部')}</option>
+          {[...new Set(profiles.flatMap(p => p.facets[key]))].map(value => <option value={value}>{optionLabel(key, value)}</option>)}
+        </select>
+        </label>
+      </>)}
+    </div>}
+    <div class="toolbar">
+      <span role="status" id="training-summary" aria-live="polite">{t(`${published.length} current releases`, `${published.length} 个当前版本`)}</span>
+      <button type="reset"><Icon name="reset" size={15} />{t('Clear filters', '清空筛选')}</button>
+      {published.length > 0 && <a href={href('/directory/')}>{t('View all sources', '查看所有来源')} <Icon size={15} /></a>}
+    </div>
+  </form>
+  <noscript>
+    <p>{t('Enable JavaScript to search and filter.', '启用 JavaScript 可搜索和筛选。')}</p>
+    {published.length > 0 && <a href={href('/directory/')}>{t('View all sources', '查看所有来源')}</a>}
+  </noscript>
+  <div id="training-results">
+    {sorted.length > 0 && <h2 class="sr-only">{t('Training pack versions', '训练包版本')}</h2>}
+    {sorted.map(release => <TrainingCard release={release} lang={lang} />)}
+  </div>
+  <div id="training-empty" role="status" hidden={published.length > 0} data-empty={!published.length ? 'true' : 'false'}>
+    <Icon name="database" size={21} />
+    <p>{t('No training packs have been published yet.', '暂未发布正式训练包。')}</p>
+  </div>
+  {!published.length && <div id="training-start">
+    {demo && <>
+      <h2><a href={href(`/traces/${demo.trace_id}/`)}><Icon name="sheet" size={19} />{t('Synthetic Excel demo', 'Excel 合成示例')} <Icon size={16} /></a></h2>
+      <p>{t('Follow a formula correction in a monthly sales report. This demo provides no evidence of model performance.', '查看月度销售汇总表里的公式纠错过程。示例不能证明模型效果。')}</p>
+      <div class="links">
+        {source?.indexable && <a href={href(`/resource/${source.resourceSlug}/`)}>{t('Skill source', 'Skill 来源')} ({source.name})</a>}
+        {report && <a href={href(`/skills/${report.skill.id}/`)}>{t('XLSX Skill report', 'XLSX Skill 报告')}</a>}
+      </div>
+      {format && <details>
+        <summary>{t('Example file format', '示例文件格式')}</summary>
+        <a href={href(`/datasets/${format.slug}/${format.version}/`)}>{t('View the synthetic error recovery dataset', '查看合成纠错数据格式')}</a>
+      </details>}
+    </>}
+    <a class="button secondary" href={href('/directory/')}>{t('Browse Skill sources', '浏览 Skill 来源')} <Icon size={16} /></a>
+  </div>}
+  <template id="related-icon"><Icon size={16} /></template>
+  <div id="related-results" aria-live="polite"></div>
+</section>
+<script>
+  import { isExcelQuery, loadSearchIndex, searchGlobalIndex, type GlobalSearchEntry } from '../lib/global-search';
+  import { readTrainingFilters, profileRanker, type ProfileIndex } from '../lib/training-filters';
+
+  const root = document.querySelector<HTMLElement>('[data-training-directory]')!;
+  const lang = root.dataset.lang === 'zh' ? 'zh' : 'en';
+  const t = (en: string, cn: string) => lang === 'zh' ? cn : en;
+  const form = root.querySelector<HTMLFormElement>('#training-filters')!;
+  const more = root.querySelector<HTMLButtonElement>('#more-training-filters');
+  const extraFields = root.querySelectorAll<HTMLElement>('[data-extra]');
+  function toggleExtra(open: boolean) {
+    if (!more) return;
+    more.setAttribute('aria-expanded', String(open));
+    for (const field of extraFields) field.hidden = !open;
+  }
+  more?.addEventListener('click', () => toggleExtra(more.getAttribute('aria-expanded') !== 'true'));
+  toggleExtra(false);
+  form.hidden = false;
+  const results = root.querySelector<HTMLElement>('#training-results')!;
+  const resultIcon = root.querySelector<HTMLTemplateElement>('#related-icon')!;
+  const related = root.querySelector<HTMLElement>('#related-results')!;
+  const summary = root.querySelector<HTMLElement>('#training-summary')!;
+  const empty = root.querySelector<HTMLElement>('#training-empty')!;
+  const start = root.querySelector<HTMLElement>('#training-start');
+  const cards = Array.from(results.querySelectorAll<HTMLElement>('[data-training-card]'), card => ({
+    card, profiles: Array.from(card.querySelectorAll<HTMLElement>('[data-profile-index]'),
+      row => ({ row, index: JSON.parse(row.dataset.profileIndex!) as ProfileIndex })),
+  }));
+  const index = cards.flatMap(card => card.profiles.map(p => p.index));
+  let loading: Promise<GlobalSearchEntry[]> | undefined;
+  let request = 0;
+  const showRelated = async (query: string) => {
+    const id = ++request;
+    related.replaceChildren();
+    if (!query) return;
+    const groups = {
+      run: t('Run evidence', '运行证据'), demo: t('Synthetic example', '合成示例'),
+      skill: t('Skill reports', 'Skill 报告'), source: t('Skill sources', 'Skill 来源'),
+    };
+    try {
+      const entries = await (loading ??= loadSearchIndex(lang));
+      if (id !== request) return;
+      for (const [kind, label] of Object.entries(groups)) {
+        const hits = searchGlobalIndex(entries.filter(e => e.kind === kind), query, lang, kind === 'demo' ? 1 : 3);
+        if (!hits.length) continue;
+        const section = document.createElement('section');
+        const heading = document.createElement('h2');
+        heading.textContent = label;
+        section.append(heading);
+        for (const hit of hits) {
+          const link = document.createElement('a');
+          link.href = hit.href;
+          link.textContent = kind === 'demo' ? hit.title.replace(/^(Demo|演示) · /, '') : hit.title;
+          const info = document.createElement('small');
+          info.textContent = hit.description;
+          link.append(info, resultIcon.content.cloneNode(true));
+          section.append(link);
+        }
+        related.append(section);
+      }
+    } catch {
+      loading = undefined;
+      if (id !== request) return;
+      related.textContent = t('Could not load related results. Try searching again.', '关联结果加载失败，请重新搜索。');
+    }
+  };
+  function apply(params: URLSearchParams, push: boolean) {
+    const filters = readTrainingFilters(params, index);
+    const query = filters.q ?? '';
+    form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[name]').forEach(control => {
+      control.value = filters[control.name as keyof typeof filters] ?? '';
+    });
+    if ([...extraFields].some(field => field.querySelector('select')?.value)) toggleExtra(true);
+    const rank = profileRanker(filters);
+    let versions = 0, matches = 0;
+    const ranked = cards.map(({ card, profiles }) => {
+      let best = -1;
+      for (const { index, row } of profiles) {
+        const score = rank(index);
+        row.hidden = score < 0;
+        if (!row.hidden) matches++;
+        best = Math.max(best, score);
+      }
+      card.hidden = best < 0;
+      if (!card.hidden) versions++;
+      return { card, best };
+    });
+    for (const { card } of ranked.sort((a,b) => b.best - a.best)) results.append(card);
+    summary.textContent = t(`${versions} release${versions === 1 ? '' : 's'} · ${matches} profile${matches === 1 ? '' : 's'}`, `${versions} 个版本 · ${matches} 个配置`);
+    summary.hidden = !index.length;
+    const filtered = Object.keys(filters).length > 0;
+    if (start) {
+      start.hidden = filtered;
+      const toolbar = form.querySelector<HTMLElement>('.toolbar')!;
+      const hideToolbar = !filtered && !index.length;
+      if (hideToolbar && toolbar.contains(document.activeElement)) form.querySelector('input')?.focus();
+      toolbar.hidden = hideToolbar;
+    }
+    empty.hidden = versions > 0;
+    empty.querySelector('p')!.textContent = isExcelQuery(query) && !index.some(p => profileRanker({ q: 'Excel' })(p) >= 0)
+      ? t('No Excel training pack is available yet.', '暂时没有可用的 Excel 训练包')
+      : !filtered && empty.dataset.empty === 'true'
+        ? t('No training packs have been published yet.', '暂未发布正式训练包。')
+        : t('No matching training pack. Try clearing the filters.', '没有匹配的训练包，请尝试清空筛选。');
+    void showRelated(query);
+    const search = new URLSearchParams(filters).toString();
+    const url = location.pathname + (search ? '?' + search : '') + (push ? '' : location.hash);
+    if (url !== location.pathname + location.search + location.hash) {
+      if (push) history.pushState(null, '', url);
+      else history.replaceState(null, '', url);
+    }
+    document.dispatchEvent(new Event('skillflux:filters'));
+  }
+  const search = () => {
+    const params = new URLSearchParams();
+    new FormData(form).forEach((value, key) => params.set(key, String(value)));
+    apply(params, true);
+  };
+  form.addEventListener('submit', event => { event.preventDefault(); search(); });
+  form.addEventListener('change', event => { if (event.target instanceof HTMLSelectElement) search(); });
+  form.addEventListener('reset', event => { event.preventDefault(); toggleExtra(false); apply(new URLSearchParams(), true); });
+  window.addEventListener('popstate', () => apply(new URLSearchParams(location.search), false));
+  apply(new URLSearchParams(location.search), false);
+</script>
+<style>
+  .catalog { margin-bottom: 22px; min-width: 0; overflow-wrap: anywhere; }
+  .search { display: flex; align-items: center; padding: 7px; border: 1px solid var(--line-hover); border-radius: 999px; background: var(--control); box-shadow: var(--control-edge); }
+  .search label { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 0 14px; color: var(--faint); }
+  .search label :global(svg) { flex: none; }
+  .search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+  .search input { font-size: 1rem; width: 100%; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); text-overflow: ellipsis; height: 44px; }
+  .search input::placeholder { color: var(--faint); }
+  .search button { min-height: 44px; padding-inline: 21px; flex: none; }
+  .facets { display: grid; gap: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 18px; }
+  #more-training-filters { min-height: 44px; align-self: end; font-size: .83rem; gap: 6px; padding-inline: 10px; white-space: nowrap; }
+  #more-training-filters[aria-expanded="true"] { background: var(--cream); border-color: var(--line-hover); }
+  #more-training-filters[aria-expanded="true"] :global(.chevron) { transform: rotate(180deg); }
+  .facets label { min-width: 0; color: var(--muted); font-size: .78rem; }
+  select { margin-top: 6px; width: 100%; min-height: 44px; padding-inline: 10px; border-radius: var(--radius-md); background: var(--control); box-shadow: var(--control-edge); color: var(--ink); border: 1px solid var(--line); text-overflow: ellipsis; font-size: .86rem; cursor: pointer; }
+  select:hover { border-color: var(--line-hover); }
+  select:has(option:not([value=""]):checked) { border-color: var(--line-hover); background: var(--cream); font-weight: 600; }
+  .toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 0 18px; }
+  .toolbar { margin-block: 9px 14px; color: var(--muted); font-size: .82rem; }
+  .toolbar span { margin-right: auto; }
+  .toolbar button, .toolbar a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: .82rem; text-decoration: none; background: none; padding: 0; color: var(--muted); border: 0; }
+  .toolbar button:hover, .toolbar a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+  #training-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(444px, 100%),1fr)); gap: 16px; }
+  #training-empty { margin-top: 12px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 17px 20px; line-height: 1.55; font-size: .94rem; }
+  #training-empty :global(svg) { flex-shrink: 0; color: var(--muted); }
+  #training-empty p { margin: 0; }
+  #training-start { margin-top: 16px; }
+  #training-start p { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.6; }
+  #training-start a, summary { min-height: 44px; text-underline-offset: 4px; }
+  #training-start a { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+  #training-start h2 :global(svg) { flex: none; color: var(--muted); }
+  .links { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  .links, details { font-size: .88rem; }
+  summary { cursor: pointer; width: fit-content; padding-block: 12px; color: var(--muted); }
+  #training-start .button { margin-top: 8px; }
+  #related-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+  #related-results :global(section) { margin-top: 20px; }
+  h2, #related-results :global(h2) { margin: 0; font-size: 1.08rem; font-weight: 600; letter-spacing: -.02em; }
+  #related-results :global(h2) { margin-bottom: 10px; }
+  #related-results :global(a) { display: block; position: relative; padding: 12px 24px 12px 0; border-top: 1px solid var(--line); font-weight: 550; font-size: .93rem; line-height: 1.55; text-decoration: none; color: var(--ink); }
+  #related-results :global(a svg) { position: absolute; top: 16px; right: 2px; color: var(--faint); }
+  #related-results :global(a:hover) { background: var(--paper-strong); }
+  #related-results :global(small) { display: block; margin-top: 5px; font-size: .84rem; font-weight: 400; line-height: 1.55; color: var(--muted); }
+  @media (min-width: 601px) and (max-width: 900px) {
+    .facets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #more-training-filters { grid-column: 1 / -1; justify-self: start; padding-inline: 16px; }
+  }
+  @media (max-width: 600px) {
+    .facets { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; gap: 8px; }
+    #more-training-filters { grid-column: span 2; }
+    .toolbar { margin-block: 4px 8px; gap: 0 8px; }
+    #training-empty { padding: 14px; }
+    #related-results { grid-template-columns: 1fr; }
+    #related-results :global(section) { margin-top: 22px; }
+    .toolbar span { flex-basis: 100%; margin-top: 10px; }
+    .toolbar a, .toolbar button { font-size: .8rem; }
+    .search { padding: 5px; }
+    .search label { gap: 7px; padding-inline: 8px; }
+    .search button { padding-inline: 16px; }
+    .search button :global(svg) { display: none; }
+    select { font-size: 1rem; }
+  }
+</style>

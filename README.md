@@ -1,30 +1,25 @@
 # SkillFlux
 
-SkillFlux 是一个 Agent Skill 的**实测数据站 + 来源黄页**。
+SkillFlux 帮开发者按能力查找小模型训练数据，核对配置、授权与证据，再把固定版本交给自己的 Agent。训练、保存、重载和自测在用户授权的环境中完成。
 
-- **体检（L1）**：每个收录的 Skill 钉定到一个 Git 提交，按 21 项静态规则检查。
-- **实测（L2）**：在 Claude Code 无头模式下做「装 / 不装 Skill」的对照实测。
-- **开放数据**：所有结果以 CC BY 4.0 公开，可下载、可校验、可引用。
+- **训练数据**按任务查找训练包，逐个配置核对基座、授权、依赖和迁移证据。
+- **运行证据**先展示任务、修复和核验结果，展开可查完整调用和上下文。合成示例只用于演示。
+- **Skill 网站**收录来源、使用边界和关联证据，原 Skill 由原站提供。
 
-网站以英文为主（`/`），中文在 `/zh/`。
+英文入口为 `/`，中文为 `/zh/`。接口和隔离验收环境见 [v2 训练数据交接](docs/training-v2.md)。[改版方案](docs/skillflux-website-change-plan.zh-CN.md)中的导航和首页栏目已进一步精简，详见[验收记录](docs/website-acceptance.zh-CN.md)。
+
+全站默认使用浅色主题，顶栏的明暗切换会保存在当前浏览器中。搜索框可用 ⌘ K 或 Ctrl K 打开。首页工作台读取经过审核的 Excel 演示轨迹，在手机上可按步骤查看。
 
 ## 两类读者
 
 | 读者 | 入口 | 内容原则 |
 | --- | --- | --- |
-| 人 | 首页、`/directory/`、`/skills/`、来源详情页 | 黄页式浏览：按任务找 Skill、按类型找来源、编辑推荐；首页搜索同时命中来源和 Skill 报告 |
-| AI | `/AGENTS.md`、`/llms.txt`、`/data/index.json`、`/data/skills/<id>.json` | 只放可复核的东西：钉定提交与源码永久链接、逐项检查结果、检查器版本、原始 trial、sha256 清单、引用规则；机器文件统一英文 |
+| 开发者 | 首页、`/data/`、`/datasets/<slug>/<version>/`、`/explorer/`、`/directory/` | 按能力找训练包、模型配置、运行记录和 Skill 来源，检查依赖与证据 |
+| Agent | `/AGENTS.md`、`/data/v2/catalog.json`、`/llms.txt`、`/data/index.json` | 复查固定版本、配置和签名，确认授权与预算后才能执行训练 |
 
-实测还没有发布批次时，页面不显示「0」，而显示「筹备中」；机器文件照实写 0。
+没有可复现的训练包时，首页主入口通往来源黄页。Excel 演示独立标注，合成记录不计入训练成果。训练目录在搜索时只显示匹配的结果。
 
-### 给搜索引擎的页面
-
-| 页面 | 地址 | 数据来源 |
-| --- | --- | --- |
-| 来源测评 | `/resource/<slug>/` | 编辑说明 + 来源抽样体检（成绩单与抽样明细） |
-| 替代来源 | `/alternatives/<slug>/` | 用途相同的来源，按编辑推荐、主要用途、类型排序 |
-| 两两对比 | `/compare/<a>-vs-<b>/` | 编辑推荐的替代对，并排列出用途、适合人群、局限与抽样数据 |
-| 盘点 | `/best/<topic>/` | 按用途或来源类型分组；有抽样数据的按「达标率」排序，排序方法写在页面上 |
+`/best/`、`/compare/` 和 `/alternatives/` 系列页面已停止生成，开发中间件和边缘 Worker 对这些旧地址返回 HTTP 410。历史批次、v1 固定版本和文件保留原地址，体检和历史评测数据沿用 CC BY 4.0，正式训练包以各自许可为准。
 
 ### 给 AI 的入口
 
@@ -39,14 +34,14 @@ SkillFlux 是一个 Agent Skill 的**实测数据站 + 来源黄页**。
 SkillFlux 不分发、不安装 Skill。原来的 npm/MCP 分发工具已在 tag `v1.3.0-tool-final` 存档并从主线移除。
 
 ```text
-web/    Astro 静态网站：Skill 报告、实测排行、方法论、数据集、来源目录、Skill 拆解
+web/    Astro 静态网站，包含训练数据、运行证据和来源黄页
 bench/  数据工具：导入 Skill、L1 体检、L2 实测 runner、发布；任务定义在 bench/tasks/
 docs/   运维、SEO、内容管线说明
 ```
 
 ## 本地运行
 
-需要 Node.js >= 22.13。
+使用 `.nvmrc` 指定的 Node.js。运行 Excel 评分回归时，当前 Python 3 环境需安装 openpyxl，且能通过 `python3 -I -c "import openpyxl"`。
 
 ```bash
 npm ci
@@ -60,6 +55,8 @@ npm run typecheck
 
 | 数据 | 位置 | 维护方式 |
 | --- | --- | --- |
+| 训练包 | `web/data/training/registry.json`、`web/data/training-trust.json` | 发布方审批并签署，构建时核对签名、文件、配置、监督和证据 |
+| 轨迹归档 | `web/data/releases/current/` | 依据 v1 清单和授权公开，保留旧下载路径 |
 | 来源目录 | `web/data/sites.json`、`resource-editorial.json` | 人工编辑 |
 | Skill 记录 | `web/data/skills/<id>.json` | `bench import` 生成草稿，人工写摘要、分类和状态 |
 | 体检结果 | `web/data/health/<id>.json` | `npm run health` 生成，每周 CI 重跑 |

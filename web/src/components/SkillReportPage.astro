@@ -1,7 +1,9 @@
 ---
+import Icon from './Icon.astro';
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHeader from "./PageHeader.astro";
-import HealthBadges from "./HealthBadges.astro";
+import ArchiveSection from "./ArchiveSection.astro";
+import SourceEvidence from "./SourceEvidence.astro";
 import { CHECK_REGISTRY } from "@skillflux/bench/checks";
 import { SITE } from "../config";
 import { absoluteUrl, getSiteBySlug } from "../lib/content";
@@ -13,33 +15,24 @@ type Props = { view: SkillView; lang: Language };
 const { view, lang } = Astro.props;
 const zh = lang === "zh";
 const t = (en: string, cn: string) => zh ? cn : en;
-const { skill, health, result, counts, category } = view;
+const { skill, health, result, category } = view;
 const name = skill.displayName[lang];
 const path = localizePath(`/skills/${skill.id}/`, lang);
-const finding = keyFinding(view, lang);
+const finding = result ? keyFinding(view, lang) : null;
 const methodologyVersion = result?.run.methodologyVersion ?? "1";
 const methodologyPath = localizePath(`/methodology/v${methodologyVersion}/`, lang);
 const treeUrl = `${skill.source.repo}/tree/${skill.source.commitSha}${skill.source.path ? `/${skill.source.path}` : ""}`;
 const site = getSiteBySlug(skill.sourceSiteSlug);
 const siteName = site ? getSiteCopy(site, lang).name : skill.sourceSiteSlug;
 const checkText = new Map(CHECK_REGISTRY.map(item => [item.id, zh ? item.zh : item.en]));
-const title = result ? t(`${name} benchmark: results with Claude Code`, `${name} 实测：Claude Code 下的对照结果`) : t(`${name}: skill health check`, `${name}：Skill 体检报告`);
-const description = finding.length > 300 ? `${finding.slice(0, 297)}…` : finding;
+const title = t(`${name} · Skill report`, `${name} · Skill 报告`);
+const description = skill.summary[lang];
 const statusLabel: Record<string, [string, string]> = { pass: ["Pass", "通过"], warn: ["Warning", "警告"], fail: ["Fail", "失败"], info: ["Info", "提示"] };
 const statusOrder = ["fail", "warn", "info", "pass"];
 // Details such as scripts.present are comma-separated paths; three or more collapse behind a count.
 const fileList = (detail: string) => { const items = detail.split(", "); return items.length > 2 && items.every(item => /^[\w.@\-/]+$/.test(item)) ? items : null; };
 const verdictLabel = (verdict: string | null) => verdict === "improves" ? t("Improves", "提升") : verdict === "hurts" ? t("Hurts", "变差") : t("No detectable difference", "无可检测差异");
 const cite = { text: citationText(view, lang), bibtex: citationBibtex(view) };
-const faqs = [
-  { q: t(`What does SkillFlux's data say about ${name}?`, `SkillFlux 的数据如何评价 ${name}？`), a: finding },
-  { q: t(`Has ${name} been benchmarked?`, `${name} 做过实测吗？`), a: result
-    ? t(`Yes. Run ${result.run.runId}, published ${result.run.publishedAt}, compared ${result.skill.pooled.with.n} runs with the skill against ${result.skill.pooled.without.n} without it on ${result.skill.tasks.filter(task => task.kind === "positive").length} tasks.`, `做过。${result.run.publishedAt} 发布的测试批次 ${result.run.runId} 在 ${result.skill.tasks.filter(task => task.kind === "positive").length} 个任务上，比较了装 Skill 的 ${result.skill.pooled.with.n} 次运行与不装的 ${result.skill.pooled.without.n} 次运行。`)
-    : t(`Not yet. Only the static health check has been run. You can request a benchmark by email from the submit page.`, `还没有，目前只做了静态体检。可以在提交页通过邮件申请实测。`) },
-  { q: t(`What license is ${name} under?`, `${name} 使用什么许可证？`), a: skill.license.spdx
-    ? t(`${skill.license.spdx}, as detected at commit ${shortSha(skill.source.commitSha)}. Check the repository for the authoritative terms.`, `在提交 ${shortSha(skill.source.commitSha)} 中检测到的许可证是 ${skill.license.spdx}，以仓库中的原文为准。`)
-    : skill.license.file ? t(`The skill ships its own license file (${skill.license.file}); read it before reuse.`, `该 Skill 附带单独的许可证文件（${skill.license.file}），复用前请阅读原文。`) : t("No license was found, so reuse terms are unclear.", "未找到许可证，复用条款不明确。") },
-];
 const jsonLd = [
   {
     "@context": "https://schema.org", "@type": "TechArticle", headline: title, description,
@@ -59,35 +52,25 @@ const jsonLd = [
     { "@type": "ListItem", position: 2, name: t("Skills", "Skill 数据"), item: absoluteUrl(localizePath("/skills/", lang)) },
     { "@type": "ListItem", position: 3, name, item: absoluteUrl(path) },
   ] },
-  { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqs.map(item => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 ];
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={path} jsonLd={jsonLd} noindex={!view.indexable} markdownAlternate={view.indexable ? `/skills/${view.skill.id}.md` : undefined}>
   <main id="main-content" class="page-shell">
     <PageHeader title={title} breadcrumb={[{ label: t("Home", "首页"), href: localizePath("/", lang) }, { label: t("Skills", "Skill 数据"), href: localizePath("/skills/", lang) }, { label: name }]}>
-      <Fragment slot="eyebrow">{result ? t("BENCHMARK REPORT", "实测报告") : t("HEALTH CHECK", "体检报告")} · {category.label[lang]}</Fragment>
-      {health && <div class="report-summary"><HealthBadges counts={counts} lang={lang} info size="lg" /><a href="#health">{t(`${health.checks.length} checks`, `共 ${health.checks.length} 项检查`)}</a></div>}
-      <p class="page-lede key-finding" data-seo-field="key-finding">{finding}</p>
-      {!result && <p class="callout not-benchmarked"><strong>{t("Not benchmarked yet.", "尚未实测。")}</strong> {t("Only the static health check has been run, so this page does not show whether the skill helps on a task.", "目前只做了静态体检，本页不能说明这个 Skill 在任务上是否有帮助。")} <a href={localizePath("/benchmarks/", lang)}>{t("About the benchmarks", "了解实测")}</a></p>}
-      <p class="page-meta">{t("Updated", "更新于")} <time datetime={view.dateModified}>{view.dateModified}</time> · <a href={methodologyPath} data-seo-field="methodology-link">{t(`Methodology v${methodologyVersion}`, `方法论 v${methodologyVersion}`)}</a> · <a href="#how-to-cite">{t("How to cite", "如何引用")}</a> · <a href={`/data/skills/${skill.id}.json`}>JSON</a></p>
+      <Fragment slot="eyebrow">{category.label[lang]} · {skill.author.name}</Fragment>
+      <p class="page-lede key-finding" data-seo-field="key-finding">{description}</p>
+      <p class="page-meta">{t('Updated', '更新于')} <time datetime={view.dateModified}>{view.dateModified}</time> · <a href={methodologyPath} data-seo-field="methodology-link">{t('Evaluation method', '验证方法说明')} v{methodologyVersion}</a> · <a href={treeUrl} rel="noopener noreferrer">{t('Original source', '查看原始版本')} <Icon name="external" size={15} /></a></p>
       {view.healthStale && <p class="content-disclosure">{t("The pinned commit changed after the last health check; results below describe the earlier commit.", "钉定提交在上次体检后发生变化，下方结果对应的是之前的提交。")}</p>}
     </PageHeader>
 
     <div class="detail-grid">
       <article>
-        <section class="prose-block">
-          <h2>{t("What it is", "这是什么")}</h2>
-          <p>{skill.summary[lang]}</p>
-          <figure class="upstream-quote">
-            <blockquote cite={treeUrl} lang="en"><p>{skill.upstreamDescription}</p></blockquote>
-            <figcaption>{t("The author's description, quoted from SKILL.md at the tested commit.", "作者在测试版本 SKILL.md 中的原始描述（原文引用）。")}</figcaption>
-          </figure>
-        </section>
-
-        <section class="prose-block" id="results" aria-labelledby="results-title">
-          <h2 id="results-title">{t("Benchmark results", "实测结果")}</h2>
-          {result ? (
-            <>
+        <SourceEvidence lang={lang} field="skill_id" id={skill.id} />
+        {result && (
+          <section class="prose-block" id="results" aria-labelledby="results-title">
+            <h2 id="results-title">{t('With and without the Skill', '使用与不使用 Skill 的对照')}</h2>
+            <p>{finding}</p>
+            <p>{t('This measures the effect of loading the Skill. The benchmark only covers one model and a few tasks.', '该对照只衡量加载 Skill 带来的变化，覆盖一个模型和少量任务。')}</p>
               <p>{t(`Run ${result.run.runId}: ${result.run.environment.modelRequested}, Claude Code ${result.run.environment.claudeCodeVersion}, ${result.run.config.repeats} repetitions per task and arm, published ${result.run.publishedAt}.`, `测试批次 ${result.run.runId}：${result.run.environment.modelRequested}，Claude Code ${result.run.environment.claudeCodeVersion}，每个任务每组重复 ${result.run.config.repeats} 次，${result.run.publishedAt} 发布。`)} <a href={localizePath(`/runs/${result.run.runId}/`, lang)}>{t("Run details", "批次详情")}</a></p>
               <div class="table-scroll"><table class="data-table">
                 <thead><tr><th scope="col"></th><th scope="col">{t("With skill", "装 Skill")}</th><th scope="col">{t("Without skill", "不装 Skill")}</th></tr></thead>
@@ -110,17 +93,12 @@ const jsonLd = [
                   <ul>{task.checks.map(item => <li>{item[lang]}</li>)}</ul>
                 </details>
               ))}
-            </>
-          ) : (
-            <p>{t("This skill has not been benchmarked yet. Only the static health check below has been run.", "该 Skill 尚未实测，目前只完成了下面的静态体检。")} <a href={localizePath("/submit/", lang)}>{t("Request a benchmark", "申请实测")}</a></p>
-          )}
-        </section>
-
-        <section class="prose-block" id="health" aria-labelledby="health-title">
-          <h2 id="health-title">{t("Static health check", "静态体检")}</h2>
-          {health ? (
-            <>
-              <p>{t(`Checker ${health.checkerVersion} at commit ${shortSha(health.commitSha)}: ${counts.pass} pass, ${counts.warn} warning, ${counts.fail} fail, ${counts.info} informational. Result last changed ${health.changedAt}.`, `检查器 ${health.checkerVersion}，提交 ${shortSha(health.commitSha)}：${counts.pass} 项通过、${counts.warn} 项警告、${counts.fail} 项失败、${counts.info} 项提示。结果最近一次变化于 ${health.changedAt}。`)}</p>
+          </section>
+        )}
+        <p class="scope-note">{t('The report covers a single revision. File checks alone cannot establish task success or model improvement.', '报告只涵盖一个版本。仅检查文件无法判断任务能否完成，也无法证明模型训练有效。')} <a href={localizePath('/contact/', lang)}>{t('Report an issue', '反馈问题')}</a></p>
+        {health && (
+          <ArchiveSection id="health" title={t('Static checks', '静态检查') + ' · ' + health.checks.length}>
+              <p>{t('Checker', '检查器')} {health.checkerVersion} · {shortSha(health.commitSha)} · {health.changedAt}</p>
               {health.flags.length > 0 && <ul class="flag-list">{health.flags.map(flag => <li>{flagLabel(flag, lang)}</li>)}</ul>}
               <div class="table-scroll"><table class="data-table checks-table">
                 <thead><tr><th scope="col">{t("Check", "检查项")}</th><th scope="col">{t("Result", "结果")}</th><th scope="col">{t("Detail", "详情")}</th></tr></thead>
@@ -128,30 +106,12 @@ const jsonLd = [
                   <tr><th scope="row"><code title={checkText.get(item.id)}>{item.id}</code><span class="sr-only">{checkText.get(item.id)}</span></th><td><span class={`status-pill tone-${item.status}`}>{statusLabel[item.status]![zh ? 1 : 0]}</span></td><td>{files ? <details class="file-list"><summary>{t(`${files.length} files`, `${files.length} 个文件`)}</summary><ul>{files.map(file => <li><code>{file}</code></li>)}</ul></details> : item.detail}</td></tr>
                 ); })}</tbody>)}
               </table></div>
-            </>
-          ) : <p>{t("Not checked yet.", "尚未体检。")}</p>}
-        </section>
-
-        <section class="prose-block" aria-labelledby="limits-title">
-          <h2 id="limits-title">{t("Limits of this report", "这份报告的局限")}</h2>
-          <ul class="plain-list">
-            <li>{t("Results describe one commit of the skill. Later versions may behave differently.", "结果只对应该 Skill 的一个提交版本，之后的版本可能表现不同。")}</li>
-            <li>{t("The static check reads files; it does not show whether the skill helps on a task.", "静态体检只读取文件，不能说明 Skill 能否在任务上带来帮助。")}</li>
-            {result && <li>{t("The benchmark uses one host (Claude Code) and one model, with a small number of tasks. Intervals are wide at this sample size.", "实测只用了一个宿主（Claude Code）和一个模型，任务数量有限；在这个样本量下置信区间较宽。")}</li>}
-            <li>{t("The skill's author was not consulted before publication. Corrections are welcome.", "发布前未征求作者意见，欢迎指正。")} <a href={localizePath("/submit/", lang)}>{t("Report an error", "报告错误")}</a></li>
-          </ul>
-        </section>
-
-        <section class="detail-faq">
-          <h2>{t("Questions", "常见问题")}</h2>
-          <dl class="faq-list">{faqs.map(item => <div class="faq-item"><dt>{item.q}</dt><dd>{item.a}</dd></div>)}</dl>
-        </section>
-
-        <section class="prose-block cite-block" id="how-to-cite" data-seo-field="how-to-cite">
-          <h2>{t("How to cite", "如何引用")}</h2>
+          </ArchiveSection>
+        )}
+        <ArchiveSection id="how-to-cite" data-seo-field="how-to-cite" title={t('Citation and BibTeX', '引用与 BibTeX')}>
           <pre class="code-block">{cite.text}</pre>
           <details><summary>BibTeX</summary><pre class="code-block">{cite.bibtex}</pre></details>
-        </section>
+        </ArchiveSection>
       </article>
 
       <aside class="detail-side">
@@ -165,32 +125,22 @@ const jsonLd = [
             <div><dt>{t("Category", "分类")}</dt><dd><a href={localizePath(`/skills/?category=${category.slug}`, lang)}>{category.label[lang]}</a></dd></div>
             <div><dt>{t("Source", "来源")}</dt><dd>{site?.indexable ? <a href={localizePath(`/resource/${site.resourceSlug}/`, lang)}>{siteName}</a> : siteName}</dd></div>
           </dl>
-          <a class="button secondary" href={treeUrl} rel="noopener noreferrer">{t("View source on GitHub", "在 GitHub 查看源码")} ↗</a>
         </div>
-        <div class="side-box" id="data">
-          <h2>{t("Data", "数据")}</h2>
-          <p>{t("Every number on this page is in the open dataset (CC BY 4.0).", "本页所有数字都在公开数据集中（CC BY 4.0）。")}</p>
+        <ArchiveSection id="data" title={t('Source files and checks', '原始记录与检查文件')}>
           <ul class="plain-list">
             <li><a href={`/data/skills/${skill.id}.json`}>{`/data/skills/${skill.id}.json`}</a></li>
             <li><a href="/data/health.csv">/data/health.csv</a></li>
             {result && <li><a href={`/data/runs/${result.run.runId}.json`}>{`/data/runs/${result.run.runId}.json`}</a></li>}
-            <li><a href={localizePath("/data/", lang)}>{t("About the dataset", "关于数据集")}</a></li>
           </ul>
-        </div>
+        </ArchiveSection>
       </aside>
     </div>
   </main>
 </BaseLayout>
 <style>
   .key-finding { font-size: 1.12rem; color: var(--ink); max-width: 72ch; }
-  .upstream-quote { margin: 22px 0 0; padding: 16px 20px; border-left: 3px solid var(--line-strong); background: var(--paper-strong); }
-  .upstream-quote blockquote { margin: 0; }
-  .upstream-quote blockquote p { color: var(--ink); font-size: .92rem; }
-  .upstream-quote figcaption { margin-top: 10px; color: var(--faint); font-size: .78rem; }
+  .scope-note { margin: 20px 0; font-size: .88rem; line-height: 1.7; color: var(--muted); }
   .status-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .74rem; font-weight: 600; }
-  .report-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 20px 0 4px; }
-  .report-summary > a { color: var(--muted); font-size: .84rem; }
-  .not-benchmarked { max-width: 72ch; margin: 18px 0 0; border-left: 3px solid var(--warn); background: var(--warn-subtle); color: var(--ink); font-size: .9rem; line-height: 1.7; }
   .check-group + .check-group { border-top: 2px solid var(--line); }
   .checks-table code { font-size: .82rem; }
   .file-list summary { cursor: pointer; color: var(--muted); }
@@ -203,6 +153,5 @@ const jsonLd = [
   .task-card summary span { font: .8rem var(--font-mono); color: var(--muted); }
   .task-prompt-label { margin-top: 14px; font-size: .78rem; color: var(--faint); }
   .task-prompt { background: var(--paper); }
-  .detail-panel .button { margin-top: 4px; width: 100%; justify-content: center; }
   h3 { margin: 26px 0 8px; font-size: 1.05rem; }
 </style>

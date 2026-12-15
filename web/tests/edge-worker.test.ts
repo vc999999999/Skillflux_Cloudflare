@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { getGoneRoutes } from '../src/lib/seo-routes';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +12,11 @@ beforeAll(async () => {
     entryPoints: [fileURLToPath(new URL('../edge/worker.ts', import.meta.url))],
     write: false, bundle: true, format: 'cjs', platform: 'neutral', target: 'es2022',
     define: {
+      __DATA_TYPES__: JSON.stringify({ '/data/v2/datasets/example/2.0.0/manifest.sig': 'application/octet-stream', '/data/v2/datasets/example/2.0.0/data/train.jsonl': 'application/x-ndjson' }),
+      __WITHDRAWN__: JSON.stringify(['/data/v2/datasets/example/1.0.0/']),
       __SEO_REDIRECTS__: JSON.stringify({ '/registry/': '/directory/', '/en/registry/': '/directory/', '/site/legacy/': '/zh/resource/legacy/', '/en/site/legacy/': '/resource/legacy/' }),
       __SEO_PAGES__: JSON.stringify(['/', '/directory/', '/explorer/', '/zh/explorer/', '/guides/', '/404.html']),
-      __SEO_GONE__: JSON.stringify({ exact: ['/install/', '/setup/', '/releases/feed.xml', '/skills/tdd/'], prefixes: ['/registry/page/', '/skills/tdd/versions/'] })
+      __SEO_GONE__: JSON.stringify(getGoneRoutes())
     }
   });
   const FakeHTMLRewriter = class {
@@ -72,6 +75,17 @@ function assets() {
 }
 
 describe('production edge routing', () => {
+  it('revalidates v2, serves stamped media types and rejects withdrawn bytes before the asset cache', async () => {
+    const { fetch, env } = assets();
+    const request = (path: string) => worker.fetch(new Request('https://skillflux.app/data/v2/' + path), env);
+    const gone = await request('datasets/example/1.0.0/data/train.jsonl');
+    expect(gone.status).toBe(410);
+    expect(gone.headers.get('Cache-Control')).toBe('no-store');
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await request('catalog.json')).headers.get('Cache-Control')).toContain('must-revalidate');
+    expect((await request('datasets/example/2.0.0/manifest.sig')).headers.get('Content-Type')).toBe('application/octet-stream');
+    expect((await request('datasets/example/2.0.0/data/train.jsonl')).headers.get('Content-Type')).toContain('application/x-ndjson');
+  });
   it.each(['skillflux.app', 'www.skillflux.app'])('sends public HTTP on %s to the primary HTTPS domain', async host => {
     for (const path of ['/registry/', '/directory/', '/guides/?utm_source=docs']) {
       const { fetch, env } = assets();
@@ -98,6 +112,12 @@ describe('production edge routing', () => {
       ['/zh/guides/', '/zh/guides/'],
       ['/en/guides/', '/en/guides/'],
       ['/llms.txt', '/llms.txt'],
+      ['/datasets/example/2.0.0?profile=p', '/zh/datasets/example/2.0.0?profile=p'],
+      ['/datasets/example/2.0.0.md', '/datasets/example/2.0.0.md'],
+      ['/data/v2/catalog.json', '/data/v2/catalog.json'],
+      ['/data/v2/datasets/a/1.0.0/manifest.sig', '/data/v2/datasets/a/1.0.0/manifest.sig'],
+      ['/data/v2/datasets/a/1.0.0/LICENSE', '/data/v2/datasets/a/1.0.0/LICENSE'],
+      ['/data/v2/datasets/a/1.0.0/train.jsonl', '/data/v2/datasets/a/1.0.0/train.jsonl'],
       ['/feed.xml', '/feed.xml']
     ]) {
       for (const scheme of ['http', 'https']) {
@@ -161,8 +181,8 @@ describe('production edge routing', () => {
     }
   });
 
-  it('answers retired tool URLs with 410 Gone in both locales without fetching assets', async () => {
-    for (const path of ['/install/', '/install', '/en/install/', '/setup/?utm_source=docs', '/releases/feed.xml', '/registry/page/3/', '/en/registry/page/2/', '/skills/tdd/', '/skills/tdd/versions/1.0.0/']) {
+  it('answers retired tool and comparison URLs with 410 Gone in both locales without fetching assets', async () => {
+    for (const path of ['/best/', '/zh/best/authoring/', '/zh/compare', '/compare/x-vs-y/', '/en/alternatives/x/', '/install/', '/install', '/en/install/', '/setup/?utm_source=docs', '/releases/feed.xml', '/registry/page/3/', '/en/registry/page/2/', '/skills/tdd/', '/skills/tdd/versions/1.0.0/']) {
       const { fetch, env } = assets();
       const response = await worker.fetch(new Request(`https://skillflux.app${path}`), env);
       expect(response.status, path).toBe(410);
@@ -196,6 +216,9 @@ describe('production edge routing', () => {
 
     for (const [path, expectedCanonical] of [
       ['/explorer/?verdict=pass&page=2', 'https://skillflux.app/explorer/'],
+      ['/data/?q=xlsx&method=LoRA', 'https://skillflux.app/data/'],
+      ['/zh/data/?capability=excel&task=repair', 'https://skillflux.app/zh/data/'],
+      ['/zh/datasets/example/1.0.0/?profile=test', 'https://skillflux.app/zh/datasets/example/1.0.0/'],
       ['/zh/explorer/?source=demo&verdict=fail', 'https://skillflux.app/zh/explorer/'],
     ] as const) {
       const res = await worker.fetch(new Request(`https://skillflux.app${path}`), htmlEnv);

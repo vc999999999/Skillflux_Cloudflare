@@ -1,18 +1,21 @@
 ---
 import DatasetSlugPage from "../../../../components/DatasetSlugPage.astro";
+import TrainingSlugPage from "../../../../components/TrainingSlugPage.astro";
 import { langStaticPaths } from "../../../../lib/i18n";
-import { getDatasetGroups } from "../../../../lib/releases";
+import { datasetRoutes } from "../../../../lib/dataset-routes";
 
 export function getStaticPaths() {
-  const groups = getDatasetGroups();
+  const { groups } = datasetRoutes();
   return langStaticPaths().flatMap(({ params, props }) =>
     groups.map(group => ({
       params: { ...params, slug: group.slug },
-      props: { ...props, slug: group.slug, versions: group.versions },
+      props: { ...props, group },
     }))
   );
 }
 
-const { slug, versions, lang } = Astro.props;
+const { group, lang } = Astro.props;
 ---
-<DatasetSlugPage slug={slug} versions={versions} lang={lang} />
+{group.format === 'v1'
+  ? <DatasetSlugPage slug={group.slug} versions={group.versions} lang={lang} />
+  : <TrainingSlugPage slug={group.slug} versions={group.versions} lang={lang} />}

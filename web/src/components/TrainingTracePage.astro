@@ -1,0 +1,37 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from './PageHeader.astro';
+import Icon from './Icon.astro';
+import TraceSamples from './TraceSamples.astro';
+import { absoluteUrl } from '../lib/content';
+import { localizePath, type Language } from '../lib/i18n';
+import { traceExamples, type trainingTraces } from '../lib/training-links';
+type Props = { summary: ReturnType<typeof trainingTraces>[number]; lang: Language };
+const { summary, lang } = Astro.props;
+const zh = lang === 'zh';
+const title = (zh ? '运行核验摘要' : 'Run verification summary') + ' · ' + summary.trace_id;
+const description = zh ? '仅展示获准公开的核验结论与样本，省略未公开的输入和工具输出。' : 'Only approved checks and samples are shown. Restricted inputs and tool outputs are omitted.';
+const breadcrumb = [
+  { label: zh ? '首页' : 'Home', href: localizePath('/', lang) },
+  { label: zh ? '运行证据' : 'Run evidence', href: localizePath('/explorer/', lang) },
+  { label: summary.trace_id },
+];
+const url = absoluteUrl(Astro.url.pathname);
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'TechArticle', headline: title, description, url,
+    dateModified: traceExamples(summary.trace_id).map(r => r.entry.published_at).sort().at(-1) },
+  { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: breadcrumb.map(({label, href}, i) => ({
+    '@type': 'ListItem', name: label, position: i+1, item: href ? absoluteUrl(href) : url,
+  })) },
+];
+---
+<BaseLayout lang={lang} title={title} description={description} jsonLd={jsonLd} markdownAlternate={`/traces/${summary.trace_id}.md`}>
+  <main id="main-content" class="page-shell">
+    <PageHeader title={summary.title[lang]} eyebrow={zh ? '运行核验摘要' : 'Run verification summary'} lede={description} breadcrumb={breadcrumb} />
+    <TraceSamples lang={lang} traceId={summary.trace_id} />
+    <a class="button secondary" href={localizePath('/methodology/v2/', lang)}><Icon name="book" size={16} />{zh ? '查看验证方法' : 'Review the methodology'}</a>
+  </main>
+</BaseLayout>
+<style>
+  main { max-width: 920px; overflow-wrap: anywhere; }
+</style>

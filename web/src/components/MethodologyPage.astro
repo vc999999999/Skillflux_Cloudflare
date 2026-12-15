@@ -14,8 +14,14 @@ const t = (en: string, cn: string) => zh ? cn : en;
 const isIndex = !version;
 const current = version ?? METHODOLOGY_VERSIONS.find(item => item.status === "current")!;
 const path = localizePath(isIndex ? "/methodology/" : `/methodology/v${current.version}/`, lang);
-const title = isIndex ? t("How SkillFlux tests agent skills", "SkillFlux 如何测试 Agent Skill") : t(`Methodology v${current.version}: static health check and Claude Code benchmark`, `方法论 v${current.version}：静态体检与 Claude Code 实测`);
-const description = t(
+const training = current.version === '2';
+const title = isIndex ? t("How we verify skill learning", "如何判断小模型学会了技能") : training
+  ? t("Methodology v2 · Training and transfer", "方法说明 v2 · 技能内化与迁移评测")
+  : t("Methodology v1 · Static health check and Claude Code benchmark", "方法论 v1 · 静态体检与 Claude Code 实测");
+const description = training ? t(
+  "A teacher can use a Skill to solve a task. To test learning, compare the same student before and after training on unseen tasks without that Skill.",
+  "教师可以借助 Skill 完成任务。要判断学生是否学会了技能，需要对比同一个学生在训练前后、不加载原 Skill 时完成未见任务的表现。"
+) : t(
   "SkillFlux pins each skill to a commit, runs a static health check of the files, and benchmarks selected skills in Claude Code against an identical run without the skill, reporting 95% intervals.",
   "SkillFlux 把每个 Skill 钉定到一个提交，对文件做静态体检；对选定的 Skill 在 Claude Code 中与不装 Skill 的相同运行做对照实测，并报告 95% 置信区间。"
 );
@@ -37,7 +43,7 @@ const crumbs = isIndex
   <main id="main-content" class="page-shell">
     <PageHeader title={title} lede={description} breadcrumb={crumbs}>
       <Fragment slot="eyebrow">{t("METHODOLOGY", "方法论")} · v{current.version} · {current.status === "current" ? t("current", "现行") : t("superseded", "已被取代")}</Fragment>
-      <p class="page-meta">{t("Published", "发布于")} <time datetime={current.publishedAt}>{current.publishedAt}</time> · {t("Health checker", "体检检查器")} {CHECKER_VERSION}</p>
+      <p class="page-meta">{t("Published", "发布于")} <time datetime={current.publishedAt}>{current.publishedAt}</time>{!training && <> · {t("Health checker", "体检检查器")} {CHECKER_VERSION}</>}</p>
     </PageHeader>
 
     {isIndex && (
@@ -48,7 +54,36 @@ const crumbs = isIndex
       </section>
     )}
 
-    <article class="method-body">
+    {training ? <article class="method-body">
+      <section class="prose-block" id="selection">
+        <h2>{t("Which examples qualify?", "数据如何筛选？")}</h2>
+        <p>{t("Start from a checkable execution. Keep authorized actions, arguments and visible feedback. Remove the original Skill text, examples, private scripts and implicit dependencies, then replay with only the declared general tools in a clean environment. Grader dependencies are listed separately.", "从可核验的执行记录出发，保留获准公开的动作、参数和可见反馈。移除原 Skill 正文、示例、专用脚本和隐式依赖，再在干净环境中仅用声明的通用工具复核。评分器依赖单列。")}</p>
+        <p>{t("Count eligible unique training IDs once. Exclude validation, preview copies, mirrors and rejections. Distinguish seeded errors from the model correcting its own mistake. A network retry does not count as recovery.", "按样本 ID 统计训练分区的唯一合格记录，排除验证、预览副本、镜像和拒收项。预置错误与模型自主纠错分开记录，网络重试不计为纠错。")}</p>
+      </section>
+      <section class="prose-block" id="supervision">
+        <h2>{t("Which actions does the student learn?", "哪些内容参与学习？")}</h2>
+        <p>{t("In the Excel example, the teacher checks a total, corrects a missed row and recalculates using a dedicated script. The archived progress message alone cannot teach those actions. The demonstration has no student labels.", "在 Excel 演示中，教师检查合计范围，修正漏算行，再用专用脚本重算。归档中的进度说明无法代替这些动作。该演示没有学生监督标签。")}</p>
+        <p>{t("Use the explicit message indices and call IDs in the supervision record. A single turn can include a mistake and a valid call. Match responses by ID. Mask feedback and excluded positions with −100. Only tokens that contribute to loss in that profile’s final batches count.", "按监督记录中的消息序号和调用 ID 标记目标。同一轮可以同时有错误和正确调用，反馈按 ID 配对。环境反馈和被排除的位置设为 −100。有效监督 token 只统计当前配置最终训练批次中实际参与损失的位置。")}</p>
+      </section>
+      <section class="prose-block" id="evidence">
+        <h2>{t("What does each result establish?", "运行成功和训练有效有什么区别？")}</h2>
+        <ul class="plain-list">
+          <li>{t("A teacher comparison with and without a Skill measures its contribution during collection. A passing output is evidence about one task.", "教师有无 Skill 的对照用于判断采样时 Skill 的帮助。产物通过核验只说明该次任务满足检查条件。")}</li>
+          <li>{t("Loading verifies compatibility. A training run adds actual parameter updates, saving, reloading and public tests. Reproduction can succeed even if the student regresses.", "已验证加载说明兼容性。已跑通微调还要求实际更新参数、保存、重载和公开自测。即使学生表现退步，流程也可能跑通。")}</li>
+          <li>{t("Compare the same student revision before and after training, with identical tools, task budgets and graders and no original Skill. Comparing an untrained student using the Skill is an optional separate control.", "同一学生修订在训练前后均不加载原 Skill，使用相同工具、任务预算和评分器。未训练学生加载 Skill 的表现可以作为单独的补充对照。")}</li>
+        </ul>
+      </section>
+      <section class="prose-block" id="holdout">
+        <h2>{t("Public self-tests and private holdouts", "公开自测和私有留出如何分开？")}</h2>
+        <p>{t("Public tasks check your local setup and reload. Independent testing isolates templates, sources and near duplicates in advance. Lock the threshold and stopping rules before the experiment. Never use public examples as private evidence.", "公开题用于复查本机环境和重载。独立评测预先隔离模板、来源和近重复项，并在实验前锁定门槛和停止条件。公开例题不计入私有留出结果。")}</p>
+        <p>{t("Report the post-training pass rate minus baseline in percentage points, the interval, counts, aggregation, ungraded trials and regressions. Verified transfer requires at least five independent holdout templates and three training seeds. The interval’s lower bound must exceed both zero and the preset threshold. Stability and regression checks and a reviewed conclusion for that exact configuration are also required.", "百分点差按训练后通过率减训练前通过率计算，同时披露区间、原始计数、汇总方式、未评分量与退步案例。验证迁移至少需要 5 个独立留出模板、3 个训练种子，且收益区间下界同时高于零和预设门槛。还须通过稳定性与退步检查，并取得与该配置对应的审核结论。")}</p>
+      </section>
+      <section class="prose-block">
+        <h2>{t("Before handing off to an agent", "交给 Agent 之前")}</h2>
+        <p>{t("Recheck the current catalog, model revision, signature, hashes and permissions for training, evaluation, commercial use and redistribution. Stop on withdrawal, expiry or a mismatch. Agree on time and cost limits before spending. Training and adapter storage stay in your authorized environment.", "重新核对目录状态、模型修订、签名、摘要以及训练、评测、商用与再分发授权。遇到撤回、过期或不匹配时停止。付费前确认时间与费用上限。训练和适配器保存均在你授权的环境里完成。")}</p>
+        <a href={localizePath('/data/', lang)}>{t('Training data', '训练数据')}</a> · <a href={localizePath('/methodology/v1/', lang)}>{t('Teacher benchmarks (v1)', '教师对照方法 v1')}</a>
+      </section>
+    </article> : <article class="method-body">
       <section class="prose-block">
         <h2>{t("1. What is measured", "1. 测量什么")}</h2>
         <p>{t("Two separate things, reported separately. The static health check (level 1) reads a skill's files and reports facts and problems that can be determined without running a model. The benchmark (level 2) runs real tasks in Claude Code twice — once with the skill installed and once without — and reports whether the skill changed the outcome. A clean health check says nothing about whether a skill helps; only the benchmark addresses that.", "两件不同的事，分开报告。静态体检（第 1 层）读取 Skill 的文件，报告无需运行模型即可确定的事实和问题。实测（第 2 层）在 Claude Code 中把真实任务各跑两遍——一遍装 Skill、一遍不装——报告 Skill 是否改变了结果。体检全部通过并不能说明 Skill 有用，只有实测才回答这个问题。")}</p>
@@ -120,7 +155,7 @@ const crumbs = isIndex
           <li>{t("Dual licensing track: legacy static health checks and benchmarks remain CC BY 4.0. New v1 trace datasets specify per-version license terms and an allowed_uses matrix (research, evaluation, pretraining, fine_tuning, redistribution) on each Data Card.", "双轨许可：旧版静态体检与对照数据沿用 CC BY 4.0；新版 v1 运行轨迹数据集在每个版本 Data Card 中逐版声明许可证与 allowed_uses 允许用途矩阵。")}</li>
         </ul>
       </section>
-    </article>
+    </article>}
   </main>
 </BaseLayout>
 <style>

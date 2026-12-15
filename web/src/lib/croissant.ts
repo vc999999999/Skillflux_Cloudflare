@@ -1,6 +1,51 @@
+import type { TrainingRelease } from './training-schema';
 import { SITE } from '../config';
 import { absoluteUrl } from './content';
 import type { DatasetVersion, ReleaseMode } from './release-schema';
+
+const context = {
+  '@language': 'en',
+  '@vocab': 'https://schema.org/',
+  citeAs: 'cr:citeAs',
+  column: 'cr:column',
+  conformsTo: 'dct:conformsTo',
+  cr: 'http://mlcommons.org/croissant/',
+  data: {
+    '@id': 'cr:data',
+    '@type': '@json',
+  },
+  dataType: {
+    '@id': 'cr:dataType',
+    '@type': '@vocab',
+  },
+  dct: 'http://purl.org/dc/terms/',
+  examples: {
+    '@id': 'cr:examples',
+    '@type': '@json',
+  },
+  extract: 'cr:extract',
+  field: 'cr:field',
+  fileObject: 'cr:fileObject',
+  fileSet: 'cr:fileSet',
+  format: 'cr:format',
+  includes: 'cr:includes',
+  isLiveDataset: 'cr:isLiveDataset',
+  jsonPath: 'cr:jsonPath',
+  key: 'cr:key',
+  md5: 'cr:md5',
+  parentField: 'cr:parentField',
+  path: 'cr:path',
+  recordSet: 'cr:recordSet',
+  references: 'cr:references',
+  regex: 'cr:regex',
+  repeated: 'cr:repeated',
+  replace: 'cr:replace',
+  sc: 'https://schema.org/',
+  separator: 'cr:separator',
+  source: 'cr:source',
+  subField: 'cr:subField',
+  transform: 'cr:transform',
+};
 
 /**
  * Generates an MLCommons Croissant 1.0 JSON-LD document for a dataset version.
@@ -36,54 +81,12 @@ export function buildCroissantMetadata(
   const primaryFileId = fileObjects[0]?.['@id'] ?? `${dataset.slug}-${dataset.version}-file-1`;
 
   return {
-    '@context': {
-      '@language': 'en',
-      '@vocab': 'https://schema.org/',
-      citeAs: 'cr:citeAs',
-      column: 'cr:column',
-      conformsTo: 'dct:conformsTo',
-      cr: 'http://mlcommons.org/croissant/',
-      data: {
-        '@id': 'cr:data',
-        '@type': '@json',
-      },
-      dataType: {
-        '@id': 'cr:dataType',
-        '@type': '@vocab',
-      },
-      dct: 'http://purl.org/dc/terms/',
-      examples: {
-        '@id': 'cr:examples',
-        '@type': '@json',
-      },
-      extract: 'cr:extract',
-      field: 'cr:field',
-      fileObject: 'cr:fileObject',
-      fileSet: 'cr:fileSet',
-      format: 'cr:format',
-      includes: 'cr:includes',
-      isLiveDataset: 'cr:isLiveDataset',
-      jsonPath: 'cr:jsonPath',
-      key: 'cr:key',
-      md5: 'cr:md5',
-      parentField: 'cr:parentField',
-      path: 'cr:path',
-      recordSet: 'cr:recordSet',
-      references: 'cr:references',
-      regex: 'cr:regex',
-      repeated: 'cr:repeated',
-      replace: 'cr:replace',
-      sc: 'https://schema.org/',
-      separator: 'cr:separator',
-      source: 'cr:source',
-      subField: 'cr:subField',
-      transform: 'cr:transform',
-    },
+    '@context': context,
     '@type': 'sc:Dataset',
     '@id': croissantUrl,
     conformsTo: 'http://mlcommons.org/croissant/1.0',
-    name: `${dataset.title}${dataMode === 'demo' ? ' [DEMO FIXTURE]' : ''}`,
-    description: `${dataset.description} (data_mode=${dataMode})`,
+    name: `${dataset.title}${dataMode === 'demo' ? ' [FORMAT DEMO]' : ''}`,
+    description: dataMode === 'demo' ? 'Synthetic format example only. No student performance evidence.' : dataset.description,
     url: absoluteUrl(versionPath),
     version: dataset.version,
     license: dataset.license,
@@ -178,5 +181,35 @@ export function buildCroissantMetadata(
         ],
       },
     ] : [],
+  };
+}
+
+export function trainingCroissant({ entry, manifest, card }: TrainingRelease) {
+  const files = manifest.files.map((file, index) => ({
+    '@type': 'cr:FileObject', '@id': `file-${index + 1}`,
+    name: file.path, contentUrl: file.url, encodingFormat: file.media_type,
+    contentSize: `${file.bytes} B`, sha256: file.sha256,
+  }));
+  return {
+    '@context': context, '@type': 'sc:Dataset',
+    '@id': new URL('croissant.json', entry.manifest_url).href,
+    conformsTo: 'http://mlcommons.org/croissant/1.0',
+    name: entry.title.en, description: card.description.en, url: entry.page_url,
+    version: entry.version, datePublished: entry.published_at, license: entry.license,
+    isLiveDataset: false, publisher: { '@type': 'sc:Organization', name: SITE.name, url: SITE.url },
+    distribution: files,
+    recordSet: manifest.splits.train.paths.map((path, index) => {
+      const file = files.find(item => item.name === path)!;
+      const name = `train-${index + 1}`;
+      return {
+        '@type': 'cr:RecordSet', '@id': name, name,
+        description: 'Approved student training records with sample and trace identifiers.',
+        key: { '@id': `${name}/sample_id` },
+        field: ['sample_id', 'trace_id', 'task_id', 'template_id', 'split', 'view', 'skill_type'].map(field => ({
+          '@type': 'cr:Field', '@id': `${name}/${field}`, name: field, dataType: 'sc:Text',
+          source: { fileObject: { '@id': file['@id'] }, extract: { jsonPath: `$.${field}` } },
+        })),
+      };
+    }),
   };
 }

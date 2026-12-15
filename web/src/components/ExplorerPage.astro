@@ -3,9 +3,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from './PageHeader.astro';
 import Icon from './Icon.astro';
 import { SITE } from '../config';
-import { absoluteUrl, getSites } from '../lib/content';
+import { absoluteUrl } from '../lib/content';
 import { localizePath, type Language } from '../lib/i18n';
-import { computeReleaseStats, findComparablePairs, getDatasetsForTrace, getReleaseBundle } from '../lib/releases';
+import { findComparablePairs, getDatasetsForTrace, getReleaseBundle } from '../lib/releases';
+import { linkedPackages, trainingTraces } from '../lib/training-links';
 import type { ExplorerTraceItem } from '../lib/explorer-filters';
 
 type Props = { lang: Language };
@@ -14,16 +15,10 @@ const zh = lang === 'zh';
 const t = (en: string, cn: string) => zh ? cn : en;
 const canonicalPath = localizePath('/explorer/', lang);
 const bundle = getReleaseBundle();
-const sites = getSites();
-const stats = computeReleaseStats({
-  traces: bundle.traces,
-  datasets: bundle.datasets,
-  membersByDataset: bundle.membersByDataset,
-  sites,
-});
 const comparablePairs = findComparablePairs(bundle.traces);
 const isDemo = bundle.manifest.data_mode === 'demo';
 
+const summaries = trainingTraces();
 const items: ExplorerTraceItem[] = bundle.traces
   .map(trace => ({
     trace_id: trace.trace_id,
@@ -52,7 +47,7 @@ const items: ExplorerTraceItem[] = bundle.traces
     tokens_total: trace.tokens_total,
     cost_usd: trace.cost_usd,
     published_at: trace.published_at,
-    datasets: getDatasetsForTrace(trace.trace_id).map(ds => `${ds.slug}@${ds.version}`),
+    datasets: [...getDatasetsForTrace(trace.trace_id), ...linkedPackages('trace_id', trace.trace_id).map(r => r.entry)].map(ds => `${ds.slug}@${ds.version}`),
   }))
   .sort((a, b) => b.published_at.localeCompare(a.published_at) || a.trace_id.localeCompare(b.trace_id));
 
@@ -84,12 +79,11 @@ const execLabel = (e: string) => ({
   unknown: t('unknown', '未知'),
 })[e] ?? e;
 
-const passRateText = stats.gradedPassRate !== null ? `${(stats.gradedPassRate * 100).toFixed(1)}%` : t('Not yet graded', '暂无评分');
-const title = t('Skill Run Explorer', 'Skill 运行探索');
-const description = t(
-  `Filter ${stats.publicRuns} public skill execution traces by skill, category, model, agent, execution status, and independent verification verdict.`,
-  `按 Skill、任务类别、模型、Agent、执行状态与独立验证结果筛选 ${stats.publicRuns} 次公开运行记录。`
-);
+const title = t('Run evidence', '运行证据');
+const description = isDemo
+  ? t('Synthetic teacher runs. These results do not measure student performance.', '合成演示仅展示教师运行，不能据此判断学生模型的表现。')
+  : t('Filter runs and compare verification results with and without a Skill.', '筛选运行记录，对照有无 Skill 时的核验结果。');
+const armLabel = (arm: string) => arm === 'with' ? t('With Skill', '有 Skill') : arm === 'without' ? t('Without Skill', '无 Skill') : t('Unknown arm', '分组未知');
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -115,41 +109,26 @@ const jsonLd = [
   <main id="main-content" class="page-shell">
     <PageHeader
       title={title}
-      badge={stats.publicRuns}
-      eyebrow={t('RUN EXPLORER · V1 TRACES', '运行探索 · V1 轨迹')}
       lede={description}
       breadcrumb={[{ label: t('Home', '首页'), href: localizePath('/', lang) }, { label: t('Explorer', '运行探索') }]}
-    >
-      <p class="page-meta">
-        {t('Graded pass rate:', '已评分通过率：')} <strong>{passRateText}</strong> ·
-        {stats.verifiedPass} {t('pass', '通过')} · {stats.verifiedFail} {t('fail', '失败')} · {stats.ungradedCount} {t('ungraded', '未评分')} ·
-        {stats.timeoutCount} {t('timeout', '超时')} · {stats.infraErrorCount} {t('infra error', '基础设施错误')}
-      </p>
-    </PageHeader>
+    />
 
-    {isDemo && (
-      <div class="demo-alert" role="note">
-        <Icon name="alert" size={16} />
-        <p>
-          <strong>{t('Demo Fixture Data (data_mode="demo"):', '演示夹具数据（data_mode="demo"）：')}</strong>
-          {' '}
-          {t('Synthetic fixture traces covering all verification and truncation states. Use `npm run release:import` to load real runs.', '当前展示合成夹具轨迹，用于演示全量状态、配对与截断行为；真实数据上线请使用 `npm run release:import`。')}
-        </p>
-      </div>
-    )}
-
+    {summaries.length > 0 && <details class="paired-banner">
+      <summary>{t('Training sample checks', '训练样本核验')} ({summaries.length})</summary>
+      {summaries.map(trace => <p><a href={localizePath(`/traces/${trace.trace_id}/`, lang)}>{trace.title[lang]} · {trace.trace_id} <Icon size={15} /></a></p>)}
+    </details>}
     {comparablePairs.length > 0 && (
       <section class="paired-banner" aria-labelledby="paired-title">
-        <h2 id="paired-title">{t('Comparable with vs without skill arms', '严格可比的有 / 无 Skill 对照')}</h2>
-        <p class="paired-note">{t('Shown only where task, task version, model, agent, and grader match identically. No cross-model or cross-task pooled leaderboard.', '仅当任务 ID、版本、模型、Agent 与评分器完全一致时展示对照差异，并注明样本数 n；不做跨模型跨任务混排榜单。')}</p>
+        <h2 id="paired-title"><Icon name="chart" size={18} />{t('With vs. without a Skill · runs passed / total', '有无 Skill 对照 · 通过次数 / 运行次数')}</h2>
+        <p class="paired-note">{t('Same task version, model, agent and grader.', '任务及版本、模型、Agent 和评分器相同。')}</p>
         <div class="paired-grid">
           {comparablePairs.map(pair => (
             <div class="paired-card">
               <strong>{zh ? (pair.taskTitleZh ?? pair.taskTitle) : pair.taskTitle} <small>v{pair.taskVersion}</small></strong>
               <p class="paired-specs"><code>{pair.modelName}</code> · <code>{pair.agentName}</code> · <code>{pair.grader}</code></p>
               <p class="paired-metrics">
-                {t('With skill', '装 Skill')}: <strong>{pair.withPasses}/{pair.withCount}</strong> ·
-                {' '}{t('Without skill', '不装 Skill')}: <strong>{pair.withoutPasses}/{pair.withoutCount}</strong> ·
+                {armLabel('with')} <strong>{pair.withPasses}/{pair.withCount}</strong> ·
+                {' '}{armLabel('without')} <strong>{pair.withoutPasses}/{pair.withoutCount}</strong> ·
                 {' '}<code>n={pair.totalN}</code>
               </p>
             </div>
@@ -160,12 +139,7 @@ const jsonLd = [
 
     {items.length === 0 ? (
       <div class="explorer-empty-release">
-        <h2>{t('First batch of run data is being prepared', '首批运行数据整理中')}</h2>
-        <p>{t('No execution traces have been published yet. Browse the source directory or check methodology v1.', '尚无公开运行轨迹。您可以先浏览 Skill 来源目录，或查看方法说明 v1。')}</p>
-        <div class="empty-actions">
-          <a class="button primary" href={localizePath('/directory/', lang)}>{t('Browse skill sites', '浏览 Skill 网站')}</a>
-          <a class="button secondary" href={localizePath('/methodology/v1/', lang)}>{t('Methodology v1', '方法说明 v1')}</a>
-        </div>
+        <p>{t('No public run timelines yet.', '暂无公开运行时间线。')}</p>
       </div>
     ) : (
       <section
@@ -174,7 +148,7 @@ const jsonLd = [
         data-lang={lang}
         data-trace-base={localizePath('/traces/', lang)}
         data-items={JSON.stringify(items)}
-        data-facets={JSON.stringify(Object.fromEntries(Object.entries(facetOptions).map(([k, v]) => [k, v])))}
+        data-arm-labels={JSON.stringify(Object.fromEntries(facetOptions.arm.map(arm => [arm, armLabel(arm)])))}
       >
         <div class="invalid-param-notice" data-invalid-notice hidden role="status"></div>
 
@@ -183,33 +157,24 @@ const jsonLd = [
             <label class="explorer-search">
               <Icon name="search" size={18} />
               <span class="sr-only">{t('Search traces', '搜索轨迹')}</span>
-              <input type="search" data-exp-q placeholder={t('Search task title, skill, or trace_id…', '搜索任务标题、Skill 或运行 ID…')} maxlength="200" autocomplete="off" />
+              <input type="search" data-exp-q placeholder={t('Task, Skill or run ID', '搜索任务、Skill 或运行 ID')} maxlength="200" autocomplete="off" />
             </label>
             <label class="explorer-sort">
               <span>{t('Sort', '排序')}</span>
               <select data-exp-sort aria-label={t('Sort runs', '排序方式')}>
                 <option value="newest">{t('Newest first', '最近发布优先')}</option>
-                <option value="duration_asc">{t('Duration (fastest)', '耗时最短（未知置后）')}</option>
-                <option value="duration_desc">{t('Duration (slowest)', '耗时最长（未知置后）')}</option>
-                <option value="tokens_asc">{t('Tokens (lowest)', 'Token 最少（未知置后）')}</option>
-                <option value="tokens_desc">{t('Tokens (highest)', 'Token 最多（未知置后）')}</option>
+                <option value="duration_asc">{t('Duration (fastest)', '耗时最短')}</option>
+                <option value="duration_desc">{t('Duration (slowest)', '耗时最长')}</option>
+                <option value="tokens_asc">{t('Tokens (lowest)', 'Token 最少')}</option>
+                <option value="tokens_desc">{t('Tokens (highest)', 'Token 最多')}</option>
               </select>
             </label>
-            <button type="button" class="button secondary" data-exp-reset>{t('Reset', '重置筛选')}</button>
+            <button type="button" class="button secondary" data-exp-reset><Icon name="reset" size={16}/>{t('Reset', '重置')}</button>
           </div>
 
           <div class="primary-filters">
             {facetOptions.skill.length > 0 && (
               <label><span>Skill</span><select data-exp-filter="skill"><option value="all">{t('All', '全部')}</option>{facetOptions.skill.map(v => <option value={v}>{v}</option>)}</select></label>
-            )}
-            {facetOptions.category.length > 0 && (
-              <label><span>{t('Category', '任务类别')}</span><select data-exp-filter="category"><option value="all">{t('All', '全部')}</option>{facetOptions.category.map(v => <option value={v}>{v}</option>)}</select></label>
-            )}
-            {facetOptions.model.length > 0 && (
-              <label><span>{t('Model', '模型')}</span><select data-exp-filter="model"><option value="all">{t('All', '全部')}</option>{facetOptions.model.map(v => <option value={v}>{v}</option>)}</select></label>
-            )}
-            {facetOptions.agent.length > 0 && (
-              <label><span>Agent</span><select data-exp-filter="agent"><option value="all">{t('All', '全部')}</option>{facetOptions.agent.map(v => <option value={v}>{v}</option>)}</select></label>
             )}
             {facetOptions.verdict.length > 0 && (
               <label><span>{t('Verification', '验证结果')}</span><select data-exp-filter="verdict"><option value="all">{t('All', '全部')}</option>{facetOptions.verdict.map(v => <option value={v}>{verdictLabel(v)}</option>)}</select></label>
@@ -217,8 +182,17 @@ const jsonLd = [
           </div>
 
           <details class="more-filters">
-            <summary>{t('More filters (source, dataset, execution, coverage, arm, recovery)', '展开更多筛选（来源、数据集、执行状态、完整度、对照组、纠错）')}</summary>
+            <summary>{t('More filters', '更多筛选')} <span data-active-filters></span></summary>
             <div class="secondary-filters">
+              {facetOptions.category.length > 0 && (
+                <label><span>{t('Category', '任务类别')}</span><select data-exp-filter="category"><option value="all">{t('All', '全部')}</option>{facetOptions.category.map(v => <option value={v}>{v}</option>)}</select></label>
+              )}
+              {facetOptions.model.length > 0 && (
+                <label><span>{t('Model', '模型')}</span><select data-exp-filter="model"><option value="all">{t('All', '全部')}</option>{facetOptions.model.map(v => <option value={v}>{v}</option>)}</select></label>
+              )}
+              {facetOptions.agent.length > 0 && (
+                <label><span>Agent</span><select data-exp-filter="agent"><option value="all">{t('All', '全部')}</option>{facetOptions.agent.map(v => <option value={v}>{v}</option>)}</select></label>
+              )}
               {facetOptions.source.length > 0 && (
                 <label><span>{t('Source', '来源')}</span><select data-exp-filter="source"><option value="all">{t('All', '全部')}</option>{facetOptions.source.map(v => <option value={v}>{v}</option>)}</select></label>
               )}
@@ -232,7 +206,7 @@ const jsonLd = [
                 <label><span>{t('Coverage', '采集完整度')}</span><select data-exp-filter="coverage"><option value="all">{t('All', '全部')}</option>{facetOptions.coverage.map(v => <option value={v}>{v}</option>)}</select></label>
               )}
               {facetOptions.arm.length > 0 && (
-                <label><span>{t('Arm', '对照组')}</span><select data-exp-filter="arm"><option value="all">{t('All', '全部')}</option>{facetOptions.arm.map(v => <option value={v}>{v}</option>)}</select></label>
+                <label><span>{t('Arm', '对照组')}</span><select data-exp-filter="arm"><option value="all">{t('All', '全部')}</option>{facetOptions.arm.map(v => <option value={v}>{armLabel(v)}</option>)}</select></label>
               )}
               <label>
                 <span>{t('Error recovery', '已确认纠错')}</span>
@@ -250,9 +224,17 @@ const jsonLd = [
           <p role="status" aria-live="polite" data-exp-count>
             {t(`Showing ${items.length} of ${items.length} traces`, `共 ${items.length} 条匹配记录（总 ${items.length} 条）`)}
           </p>
-          <a class="machine-link" href="/data/v1/traces-index.json">JSON <code>/data/v1/traces-index.json</code></a>
+          <details class="index-links">
+            <summary>{t('Data', '数据接口')}</summary>
+            <a class="machine-link" href="/data/v1/traces-index.json">{t('Run index', '运行索引')} · JSON</a>
+          </details>
         </div>
 
+        {['pass', 'fail', 'ungraded'].map(verdict => (
+          <template data-verdict={verdict}>
+            <span class={`verdict-chip ${verdictTone(verdict)}`}><Icon name={verdictIcon(verdict)} size={13} />{verdictLabel(verdict)}</span>
+          </template>
+        ))}
         <div class="desktop-table-wrap">
           <table class="data-table explorer-table">
             <thead>
@@ -264,7 +246,6 @@ const jsonLd = [
                 <th scope="col">{t('Verification', '验证结论')}</th>
                 <th scope="col">{t('Duration', '耗时')}</th>
                 <th scope="col">{t('Tokens', 'Token')}</th>
-                <th scope="col">{t('Detail', '详情')}</th>
               </tr>
             </thead>
             <tbody data-exp-tbody>
@@ -274,13 +255,12 @@ const jsonLd = [
                     <a class="trace-link" href={localizePath(`/traces/${item.trace_id}/`, lang)}>{zh ? item.task_title_zh : item.task_title}</a>
                     <small><code>{item.trace_id}</code> · {item.category}{item.synthetic ? ` · ${t('synthetic', '合成')}` : ''}</small>
                   </td>
-                  <td><code>{item.skill_id}</code><small>{item.arm} · {item.skill_usage}</small></td>
+                  <td><code>{item.skill_id}</code><small>{armLabel(item.arm)} · {item.skill_usage}</small></td>
                   <td>{item.agent}<small>{item.model}</small></td>
                   <td><span class="exec-chip">{execLabel(item.execution)}</span><small>{item.coverage_level}</small></td>
                   <td><span class={`verdict-chip ${verdictTone(item.verdict)}`}><Icon name={verdictIcon(item.verdict)} size={13} />{verdictLabel(item.verdict)}</span></td>
                   <td><code>{item.duration_ms !== null ? `${(item.duration_ms / 1000).toFixed(1)}s` : t('—', '未记录')}</code></td>
                   <td><code>{item.tokens_total !== null ? item.tokens_total.toLocaleString() : t('—', '未记录')}</code></td>
-                  <td><a class="detail-btn" href={localizePath(`/traces/${item.trace_id}/`, lang)}>{t('Inspect', '查看')} →</a></td>
                 </tr>
               ))}
             </tbody>
@@ -295,9 +275,8 @@ const jsonLd = [
                 <span class="exec-chip">{execLabel(item.execution)}</span>
               </div>
               <h3><a href={localizePath(`/traces/${item.trace_id}/`, lang)}>{zh ? item.task_title_zh : item.task_title}</a></h3>
-              <p class="tmc-meta"><code>{item.trace_id}</code> · <code>{item.skill_id}</code> ({item.arm})</p>
+              <p class="tmc-meta"><code>{item.trace_id}</code> · <code>{item.skill_id}</code> ({armLabel(item.arm)}){item.synthetic ? t(' · Synthetic', ' · 合成') : ''}</p>
               <p class="tmc-meta">{item.agent} · {item.model} · {item.duration_ms !== null ? `${(item.duration_ms / 1000).toFixed(1)}s` : t('Unknown duration', '耗时未记录')}</p>
-              <a class="detail-btn" href={localizePath(`/traces/${item.trace_id}/`, lang)}>{t('View full trace', '查看完整记录')} →</a>
             </article>
           ))}
         </div>
@@ -305,7 +284,7 @@ const jsonLd = [
         <div class="explorer-empty" data-exp-empty hidden>
           <h3>{t('No matching traces', '没有符合条件的运行记录')}</h3>
           <p>{t('Clear or relax filters to inspect more runs.', '请尝试放宽筛选条件或重置全部筛选。')}</p>
-          <button type="button" class="button secondary" data-exp-reset>{t('Clear filters', '清除筛选')}</button>
+          <button type="button" class="button secondary" data-exp-reset><Icon name="reset" size={16}/>{t('Clear filters', '清除筛选')}</button>
         </div>
 
         <nav class="pagination" aria-label={t('Pagination', '分页')} data-exp-pagination hidden>
@@ -337,6 +316,8 @@ const jsonLd = [
     const traceBase = root.dataset.traceBase ?? '/traces/';
     const zh = root.dataset.lang === 'zh';
     const facets = buildExplorerFacets(items);
+    const armLabels = JSON.parse(root.dataset.armLabels ?? '{}') as Record<string, string>;
+    const activeFilters = root.querySelector<HTMLElement>('[data-active-filters]')!;
 
     const qInput = root.querySelector<HTMLInputElement>('[data-exp-q]')!;
     const sortSelect = root.querySelector<HTMLSelectElement>('[data-exp-sort]')!;
@@ -354,9 +335,8 @@ const jsonLd = [
     const nextBtn = root.querySelector<HTMLButtonElement>('[data-exp-next]')!;
     const pageLabel = root.querySelector<HTMLElement>('[data-exp-page-label]')!;
 
-    const verdictText = (v: string) => v === 'pass' ? (zh ? '通过' : 'Pass') : v === 'fail' ? (zh ? '失败' : 'Fail') : (zh ? '未评分' : 'Ungraded');
-    const verdictClass = (v: string) => v === 'pass' ? 'tone-pass' : v === 'fail' ? 'tone-fail' : 'tone-info';
-    const verdictSymbol = (v: string) => v === 'pass' ? '✓' : v === 'fail' ? '!' : '—';
+    const verdictBadge = (verdict: string) =>
+      root.querySelector<HTMLTemplateElement>(`template[data-verdict="${verdict}"]`)!.content.cloneNode(true);
     const execText = (e: string) => ({
       completed: zh ? '执行完成' : 'completed',
       timeout: zh ? '超时' : 'timeout',
@@ -383,6 +363,9 @@ const jsonLd = [
         const sel = filterSelects.get(key);
         if (sel) sel.value = filters[key];
       }
+
+      const active = [...filterSelects.values()].filter(select => select.closest('.more-filters') && select.value !== 'all');
+      activeFilters.textContent = active.length ? '(' + active.length + ')' : '';
 
       if (invalidParams.length > 0) {
         invalidNotice.hidden = false;
@@ -421,7 +404,7 @@ const jsonLd = [
         tdTask.append(aTask, smTask);
 
         const tdSkill = document.createElement('td');
-        tdSkill.append(el('code', undefined, item.skill_id), el('small', undefined, `${item.arm} · ${item.skill_usage}`));
+        tdSkill.append(el('code', undefined, item.skill_id), el('small', undefined, `${armLabels[item.arm]} · ${item.skill_usage}`));
 
         const tdAgent = document.createElement('td');
         tdAgent.append(item.agent, el('small', undefined, item.model));
@@ -430,7 +413,7 @@ const jsonLd = [
         tdExec.append(el('span', 'exec-chip', execText(item.execution)), el('small', undefined, item.coverage_level));
 
         const tdVerd = document.createElement('td');
-        tdVerd.append(el('span', `verdict-chip ${verdictClass(item.verdict)}`, `${verdictSymbol(item.verdict)} ${verdictText(item.verdict)}`));
+        tdVerd.append(verdictBadge(item.verdict));
 
         const tdDur = document.createElement('td');
         tdDur.append(el('code', undefined, durText));
@@ -438,20 +421,13 @@ const jsonLd = [
         const tdTok = document.createElement('td');
         tdTok.append(el('code', undefined, tokText));
 
-        const tdAct = document.createElement('td');
-        const aAct = document.createElement('a');
-        aAct.className = 'detail-btn';
-        aAct.href = href;
-        aAct.textContent = zh ? '查看 →' : 'Inspect →';
-        tdAct.append(aAct);
-
-        tr.append(tdTask, tdSkill, tdAgent, tdExec, tdVerd, tdDur, tdTok, tdAct);
+        tr.append(tdTask, tdSkill, tdAgent, tdExec, tdVerd, tdDur, tdTok);
         tbody.append(tr);
 
         const card = el('article', 'trace-mobile-card');
         const top = el('div', 'tmc-top');
         top.append(
-          el('span', `verdict-chip ${verdictClass(item.verdict)}`, `${verdictSymbol(item.verdict)} ${verdictText(item.verdict)}`),
+          verdictBadge(item.verdict),
           el('span', 'exec-chip', execText(item.execution))
         );
         const h3 = document.createElement('h3');
@@ -460,13 +436,9 @@ const jsonLd = [
         aCard.textContent = taskTitle;
         h3.append(aCard);
         const p1 = el('p', 'tmc-meta');
-        p1.append(el('code', undefined, item.trace_id), ' · ', el('code', undefined, item.skill_id), ` (${item.arm})`);
+        p1.append(el('code', undefined, item.trace_id), ' · ', el('code', undefined, item.skill_id), ` (${armLabels[item.arm]})${item.synthetic ? (zh ? ' · 合成' : ' · Synthetic') : ''}`);
         const p2 = el('p', 'tmc-meta', `${item.agent} · ${item.model} · ${durText}`);
-        const aMore = document.createElement('a');
-        aMore.className = 'detail-btn';
-        aMore.href = href;
-        aMore.textContent = zh ? '查看完整记录 →' : 'View full trace →';
-        card.append(top, h3, p1, p2, aMore);
+        card.append(top, h3, p1, p2);
         cardsEl.append(card);
       }
 
@@ -529,16 +501,19 @@ const jsonLd = [
 </script>
 
 <style>
-  .demo-alert, .invalid-param-notice { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 20px; padding: 12px 16px; border: 1px solid rgba(122, 75, 0, 0.35); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
-  .demo-alert p { margin: 0; }
-  .paired-banner { margin-bottom: 28px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
-  .paired-banner h2 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; }
+  .invalid-param-notice { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 20px; padding: 12px 16px; border: 1px solid var(--line-hover); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
+  .paired-banner summary { cursor: pointer; font-weight: 550; }
+  .paired-banner summary::marker, [data-active-filters] { color: var(--accent); }
+  .paired-banner p { overflow-wrap: anywhere; }
+  .paired-banner { margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
+  .paired-banner h2 :global(svg) { flex: none; color: var(--accent); }
+  .paired-banner h2 { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; font-size: 1rem; font-weight: 600; }
   .paired-note { margin: 0 0 14px; font-size: .82rem; color: var(--muted); }
-  .paired-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+  .paired-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
   .paired-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); min-width: 0; overflow-wrap: anywhere; }
   .paired-card strong { font-size: .9rem; }
   .paired-specs, .paired-metrics { margin: 6px 0 0; font-size: .8rem; color: var(--muted); }
-  .explorer-shell { min-width: 0; max-width: 100%; }
+  .explorer-shell { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
   .explorer-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 22px; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); min-width: 0; max-width: 100%; box-sizing: border-box; }
   .search-sort-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; max-width: 100%; }
   .explorer-search { flex: 1 1 240px; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); color: var(--muted); box-sizing: border-box; }
@@ -546,38 +521,47 @@ const jsonLd = [
   .explorer-search input { flex: 1; min-width: 0; width: 100%; max-width: 100%; border: 0; outline: 0; background: transparent; font-size: .9rem; color: var(--ink); box-sizing: border-box; }
   .explorer-sort { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); min-width: 0; max-width: 100%; }
   .explorer-sort select, .primary-filters select, .secondary-filters select { width: 100%; min-width: 0; max-width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); font-size: .84rem; color: var(--ink); box-sizing: border-box; text-overflow: ellipsis; }
-  .primary-filters, .secondary-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); gap: 12px; min-width: 0; max-width: 100%; }
+  .explorer-sort span { flex: none; }
+  .explorer-sort select { flex: 1; width: auto; min-height: 44px; }
+  .explorer-controls select { min-height: 44px; }
+  .primary-filters, .secondary-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 12px; min-width: 0; max-width: 100%; }
   .primary-filters label, .secondary-filters label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: .76rem; font-weight: 500; color: var(--muted); min-width: 0; max-width: 100%; box-sizing: border-box; }
-  .more-filters { border-top: 1px solid var(--line-subtle); padding-top: 12px; min-width: 0; max-width: 100%; box-sizing: border-box; }
-  .more-filters summary { cursor: pointer; font-size: .82rem; font-weight: 500; color: var(--ink); }
+  .more-filters { border-top: 1px solid var(--line-subtle); min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .more-filters summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: .82rem; font-weight: 500; color: var(--ink); }
   .secondary-filters { margin-top: 12px; }
   .explorer-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; font-size: .84rem; color: var(--muted); }
   .explorer-toolbar p { margin: 0; }
+  .index-links summary { cursor: pointer; padding: 10px 0; }
   .machine-link { font-size: .78rem; text-decoration: none; color: var(--muted); }
   .machine-link:hover { color: var(--ink); }
   .desktop-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
   .explorer-table { margin: 0; }
-  .trace-link { font-weight: 600; text-decoration: none; color: var(--ink); }
-  .trace-link:hover { color: var(--accent); text-decoration: underline; }
-  .verdict-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-sm); font-size: .76rem; font-weight: 600; white-space: nowrap; }
-  .exec-chip { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); font: 500 .74rem var(--font-mono); color: var(--muted); white-space: nowrap; }
-  .detail-btn { display: inline-block; font-size: .8rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
-  .detail-btn:hover { color: var(--accent); text-decoration: underline; }
+  .explorer-table :global(th), .explorer-table :global(td:nth-last-child(-n + 2)) { white-space: nowrap; }
+  .explorer-table :global(td:nth-child(3)) { min-width: 10rem; }
+  .explorer-table :global(td:nth-child(3) small) { text-wrap: balance; }
+  .explorer-shell :global(.trace-link) { font-weight: 600; text-decoration: none; color: var(--ink); }
+  .explorer-shell :global(.trace-link:hover) { color: var(--accent); text-decoration: underline; }
+  .explorer-shell :global(.verdict-chip) { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-sm); font-size: .76rem; font-weight: 600; white-space: nowrap; }
+  .explorer-shell :global(.exec-chip) { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); font: 500 .74rem var(--font-mono); color: var(--muted); white-space: nowrap; }
   .mobile-cards { display: none; gap: 12px; }
-  .trace-mobile-card { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
-  .tmc-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-  .trace-mobile-card h3 { margin: 0 0 8px; font-size: 1rem; line-height: 1.4; }
-  .trace-mobile-card h3 a { text-decoration: none; }
-  .tmc-meta { margin: 0 0 6px; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+  .explorer-shell :global(.trace-mobile-card) { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
+  .explorer-shell :global(.tmc-top) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .explorer-shell :global(.trace-mobile-card h3) { margin: 0 0 8px; font-size: 1rem; line-height: 1.4; }
+  .explorer-shell :global(.trace-mobile-card h3 a) { text-decoration: none; }
+  .explorer-shell :global(.tmc-meta) { margin: 0 0 6px; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
   .explorer-empty, .explorer-empty-release { text-align: center; padding: 48px 20px; border: 1px dashed var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); margin-top: 16px; }
-  .empty-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
   .pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
   @media (max-width: 760px) {
-    .explorer-controls { padding: 14px; }
-    .explorer-sort { flex: 1 1 100%; }
-    .explorer-sort select { flex: 1; }
-    .primary-filters, .secondary-filters { grid-template-columns: minmax(0, 1fr); }
+    .explorer-controls { padding: 12px 12px 0; gap: 10px; margin-bottom: 12px; }
+    .search-sort-row { gap: 8px; }
+    .explorer-search { flex-basis: 100%; }
+    .explorer-search input, .explorer-controls select { font-size: 1rem; min-height: 44px; }
+    .explorer-sort { flex: 1 1 0; }
+    .primary-filters, .secondary-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .secondary-filters { margin: 0 0 12px; }
+    .paired-banner { padding: 12px; }
+    .paired-card:only-child { padding: 0; border: 0; background: transparent; }
     .desktop-table-wrap { display: none; }
-    .mobile-cards { display: grid; }
+    .mobile-cards { display: grid; grid-template-columns: minmax(0, 1fr); }
   }
 </style>

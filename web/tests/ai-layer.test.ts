@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { aiTaskIndex, aiTasks, claimsLedger, skillMarkdown, sourceMarkdown } from "../src/lib/ai-layer";
-import { renderDataText } from "../src/lib/data-discovery";
+import { dataDiscoveryIndex, renderAgentsMd, renderDataText } from "../src/lib/data-discovery";
 import { FLAG_CODES, flagWithMeaning } from "../src/lib/skill-data";
 import { getIndexableSkillViews } from "../src/lib/skills";
 import { getIndexableSites } from "../src/lib/content";
 import { getSourceAudits } from "../src/lib/source-audits";
 import { alternativesFor, bestTopics, comparePairs, rankSites, sampleScore } from "../src/lib/source-compare";
+
+it('issues the same training eligibility advice in every agent entry point', () => {
+  const { training_v2, v1Release } = dataDiscoveryIndex();
+  expect(v1Release.training_eligible).toBe(false);
+  expect(training_v2.catalog_url).toBe('https://skillflux.app/data/v2/catalog.json');
+  for (const text of [renderAgentsMd(), renderDataText(), renderDataText(true)]) {
+    expect(text.indexOf(training_v2.catalog_url)).toBeLessThan(text.indexOf('/data/v1/'));
+    expect(text).toContain('manifest.sig');
+    expect(text).toContain('free checks');
+    expect(text).not.toMatch(/training-ready|release:import/i);
+    if (!training_v2.stats.reproducible) expect(text).toContain('No current trainable packages');
+  }
+});
 
 describe("source comparisons", () => {
   it("lists each compare pair once, in a stable order, never pairing a source with itself", () => {

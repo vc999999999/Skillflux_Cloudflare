@@ -1,0 +1,38 @@
+---
+interface Props {
+  title: string;
+  id?: string;
+  'data-seo-field'?: string;
+}
+const { title, ...attributes } = Astro.props;
+---
+<details class="archive-section" {...attributes}>
+  <summary>{title}</summary>
+  <div class="archive-body"><slot /></div>
+</details>
+
+<script>
+  // A link to a report row or an archived sample should reveal its containing section.
+  function revealArchiveTarget() {
+    const target = document.querySelector(':target');
+    if (!(target instanceof HTMLElement) || !target.closest('.archive-section')) return;
+    let panel = target.closest('details');
+    while (panel) {
+      panel.open = true;
+      panel = panel.parentElement?.closest('details') ?? null;
+    }
+    target.scrollIntoView({ block: 'start' });
+  }
+  revealArchiveTarget();
+  window.addEventListener('hashchange', revealArchiveTarget);
+</script>
+
+<style>
+  .archive-section { min-width: 0; border-top: 1px solid var(--line); scroll-margin-top: 84px; }
+  summary { cursor: pointer; padding: 17px 0; color: var(--ink); font-weight: 540; font-size: .96rem; line-height: 1.5; }
+  summary::marker { color: var(--muted); }
+  summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .archive-body { min-width: 0; padding-bottom: 22px; font-size: .92rem; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+  .archive-body :global(p) { margin: 0 0 12px; }
+  .archive-body :global(a:not(.button)) { color: var(--ink); }
+</style>

@@ -12,7 +12,7 @@ export function discoveryIndex() {
 export function renderDiscoveryText(_full = false): string {
   const index = discoveryIndex();
   const lines = ['', '## Reading boundaries', index.qualificationNote, index.freshness,
-    'This static site offers discoverable HTML and machine-readable indexes. It does not guarantee search/AI inclusion, training use, ranking or model recommendations.',
+    'Only the v2 catalog establishes training eligibility. This site does not distribute or install Skills, run training or host model weights.',
     '', '## Scenarios & selection',
     ...index.scenarios.map(scenario => `- ${scenario.title.en}: ${scenario.description.en} ${scenario.url}`),
     '', `Listing policy: ${absoluteUrl('/quality/')}`, ''];

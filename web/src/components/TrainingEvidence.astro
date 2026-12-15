@@ -1,0 +1,93 @@
+---
+import { fileUrl, localLink } from '../lib/training-markdown';
+import type { TrainingProfile, TrainingRelease } from '../lib/training-schema';
+import { localizePath, type Language } from '../lib/i18n';
+import Icon from './Icon.astro';
+
+type Props = { release: TrainingRelease; profile: TrainingProfile; lang: Language };
+const { release, profile, lang } = Astro.props;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const { report } = profile;
+const { metrics: m, evaluation_scope: scope } = report;
+const independent = scope === 'independent_holdout' && report.without_original_skill && m?.same_conditions;
+const changes = m && Number(((m.after_rate - m.before_rate) * 100).toFixed(2));
+const pp = t('pp', '个百分点');
+const percent = (n: number) => `${Number((n * 100).toFixed(2))}%`;
+const statements = {
+  unmeasured: t('Training effect unmeasured', '训练效果未实测'),
+  inconclusive: t('Inconclusive results', '证据不足，未证实迁移'),
+  regression: t('Regression observed', '观察到退步'),
+  transfer: t('Transfer observed in this task scope', '在此任务范围内观察到迁移'),
+};
+---
+<div data-profile-section={profile.profile_id} hidden={profile.profile_id !== release.entry.default_profile_id}>
+  <header>
+    <h2><Icon name="chart" />{t('Student results', '学生模型实测效果')}</h2>
+    <p class="subject"><strong>{profile.base_model}</strong> <code>@{profile.revision}</code> · {profile.method} · {profile.config.chat_template}</p>
+  </header>
+  {m && independent ? <>
+    <p>{t('Independent holdout. Both runs use the same tools and budget without the original Skill.', '独立留出评测。训练前后均不加载原 Skill，工具与预算相同。')}</p>
+    <div class="results">
+      <div>
+        <span>{t('Before training', '训练前通过率')}</span>
+        <b>{percent(m.before_rate)}</b>
+        <div class="bar" aria-hidden="true"><i style={`width:${percent(m.before_rate)}`}></i></div>
+        <small>{m.before_passed} / {m.attempts} {t('passed', '通过')}</small>
+      </div>
+      <div>
+        <span>{t('After training', '训练后通过率')}</span>
+        <b>{percent(m.after_rate)}</b>
+        <div class="bar after" aria-hidden="true"><i style={`width:${percent(m.after_rate)}`}></i></div>
+        <small>{m.after_passed} / {m.attempts} {t('passed', '通过')}</small>
+      </div>
+      <div class:list={[profile.evidence_level === 'transfer_verified' && 'positive', changes! < 0 && 'negative']}>
+        <span>{t('Change', '变化')} · {pp}</span>
+        <b>{changes! > 0 ? '+' : ''}{changes}</b>
+        <small>{t('Confidence interval', '置信区间')} [{m.ci_pp.join(', ')}]</small>
+      </div>
+    </div>
+    <p><strong>{profile.evidence_level === 'transfer_verified' || report.conclusion !== 'transfer'
+      ? statements[report.conclusion] : t('Transfer unverified', '未证实迁移')}</strong> · {m.task_scope[lang]}</p>
+    <p>{m.templates} {t('holdout templates', '个留出模板')} · {m.attempts} {t('graded attempts', '次有效尝试')} · {m.ungraded} {t('ungraded', '次未评分')} · {m.seeds.length} {t('training seeds', '个训练种子')} · {m.aggregation === 'equal_template' ? t('Equal template weights', '模板等权汇总') : t('Pooled attempts', '按尝试合并汇总')}</p>
+    <p>{t('Budget', '预算')} · {m.budget}　{t('Tools', '工具')} · {m.tools.join(', ') || '—'}　{t('Grader', '评分器')} · {m.grader}　{t('Threshold', '预设门槛')} · {m.threshold_pp} {pp}</p>
+    <p>{t('Regressions', '退步类型')} · {m.regressions.join(' · ') || (m.regressions_checked ? t('None reported', '未报告退步') : t('Unchecked', '未复核'))}</p>
+  </> : <p><strong>{t('Independent transfer unmeasured', '独立迁移未实测')}</strong> · {
+    scope === 'teacher' ? t('Only teacher runs were measured.', '只有教师运行结果。') :
+    scope === 'public_self_test' ? t('Public self-tests check local operation.', '公开自测仅用于检查本机运行。') :
+    scope === 'independent_holdout' ? t('The comparison conditions differ.', '未满足相同条件下的无原 Skill 对照。') :
+    t('No holdout evaluation supplied.', '未提供独立留出评测。')
+  }</p>}
+  <p>{t('Limitations', '局限')} · {report.limitations[lang]}</p>
+  <div class="links">
+    <a href={localLink(fileUrl(release, profile.report_path))}>{t('Experiment report', '实验报告')} · {report.experiment_id}</a>
+    <a href={localizePath('/methodology/v2/', lang)}>{t('Evaluation method', '评测方法')} v2</a>
+  </div>
+</div>
+<style>
+  header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; justify-content: space-between; margin-bottom: 10px; }
+  h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.45rem; font-weight: 560; letter-spacing: -.025em; }
+  h2 :global(svg) { color: var(--muted); }
+  p { color: var(--muted); margin: 8px 0; font-size: .92rem; }
+  strong { color: var(--ink); }
+  .subject { font-size: .84rem; margin: 0; }
+  .results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 20px 0; background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--glass-shadow); }
+  .results > div { padding: 18px 22px; }
+  .results > div + div { border-left: 1px solid var(--line); }
+  .positive { color: var(--green); }
+  .negative { color: var(--fail); }
+  .results b { display: block; font: 550 clamp(1.5rem, 3vw, 2.4rem)/1.25 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.045em; margin: 8px 0; }
+  .bar { height: 4px; border-radius: 4px; overflow: hidden; background: var(--line); margin: 10px 0 8px; }
+  .bar i { height: 100%; display: block; background: var(--faint); border-radius: 4px; }
+  .bar.after i { background: var(--ink); }
+  .results > div:last-child small { display: block; margin-top: 22px; }
+  span, small { color: var(--muted); font-size: .82rem; }
+  .links { display: flex; gap: 0 20px; flex-wrap: wrap; align-items: center; }
+  .links a { font-size: .86rem; min-height: 44px; padding: 10px 0; color: var(--ink); text-decoration-color: var(--line-hover); }
+  @media (max-width: 640px) {
+    .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    h2 { font-size: 1.26rem; }
+    .results > div { padding: 12px 14px; }
+    .results > div:last-child { grid-column: 1/-1; border: none; border-top: 1px solid var(--line); }
+    .results > div:last-child small { margin-top: 8px; }
+  }
+</style>

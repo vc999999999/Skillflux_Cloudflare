@@ -1,451 +1,200 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import ContentUpdates from './ContentUpdates.astro';
 import Icon from './Icon.astro';
-import { absoluteUrl, getCategories, getDirectoryStats, getIndexableSites, getSites, getTagIndex } from '../lib/content';
+import RunWorkbench from './RunWorkbench.astro';
+import FluxRibbon from './FluxRibbon.astro';
+import TrainingCard from './TrainingCard.astro';
+import { absoluteUrl, getDirectoryStats, getSites } from '../lib/content';
 import { getHomePicks } from '../lib/home-picks';
-import { getSourceAudits } from '../lib/source-audits';
-import { bestTopics, comparePairs } from '../lib/source-compare';
-import { getSiteCopy, localizePath, translateCategory, translateTag, type Language } from '../lib/i18n';
-import { getGuides } from '../lib/guides';
-import { scenarios } from '../lib/scenarios';
-import { CHECK_REGISTRY } from '@skillflux/bench/checks';
-import { aggregateFindings } from '../lib/skill-data';
-import { getIndexableSkillViews, getRuns, getSkillCategories } from '../lib/skills';
-import { datasetModified } from '../lib/dataset';
-import { buildTimelinePairs, computeReleaseStats, getDatasetGroups, getReleaseBundle, selectFeaturedTrace } from '../lib/releases';
+import { getSiteCopy, localizePath, type Language } from '../lib/i18n';
+import { classifyDirectorySites, getReleaseBundle } from '../lib/releases';
+import { getTrainingCatalog } from '../lib/training-catalog';
 
 const { lang = 'en' } = Astro.props as { lang?: Language };
 const zh = lang === 'zh';
 const t = (en: string, cn: string) => zh ? cn : en;
 const href = (path: string) => localizePath(path, lang);
 const stats = getDirectoryStats();
-const allSites = getSites();
+const websiteCount = classifyDirectorySites(getSites()).dedupedCount;
+const { catalog, stats: training, featured } = getTrainingCatalog();
+const ready = training.reproducible > 0;
 const bundle = getReleaseBundle();
-const releaseStats = computeReleaseStats({
-  traces: bundle.traces,
-  datasets: bundle.datasets,
-  membersByDataset: bundle.membersByDataset,
-  sites: allSites,
-});
-const isDemo = bundle.manifest.data_mode === 'demo';
 const releaseDate = bundle.manifest.published_at.slice(0, 10);
-const featuredTrace = selectFeaturedTrace(bundle.traces, bundle.eventsByTrace);
-const featuredEvents = featuredTrace ? buildTimelinePairs(bundle.eventsByTrace.get(featuredTrace.trace_id) ?? []) : [];
-const datasetGroups = getDatasetGroups().filter(g => g.latest.status !== 'withdrawn');
-
-const updatedSites = getIndexableSites().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.resourceSlug.localeCompare(b.resourceSlug)).slice(0, 5);
-const latestInsights = (await getCollection('insights', entry => !entry.data.draft))
-  .sort((a, b) => b.data.dateModified.localeCompare(a.data.dateModified) || a.id.localeCompare(b.id)).slice(0, 2);
-const homeUpdatedAt = ['2026-10-10', stats.updatedAt, datasetModified(), releaseDate, ...latestInsights.map(entry => entry.data.dateModified), ...getGuides().map(guide => guide.dateModified), ...scenarios.slice(1).map(scenario => scenario.updatedAt)].sort().at(-1);
-const categories = getCategories();
-const tags = getTagIndex().slice(0, 9);
-const skillViews = getIndexableSkillViews();
-const benchmarkedCount = skillViews.filter(view => view.result).length;
-const findings = aggregateFindings(skillViews);
-const dataDate = datasetModified();
-const runCount = getRuns().filter(run => run.status === 'published').length;
-const skillGroups = getSkillCategories().map(category => {
-  const members = skillViews.filter(view => view.skill.category === category.slug).sort((a, b) => Number(Boolean(b.result)) - Number(Boolean(a.result)) || a.skill.displayName[lang].localeCompare(b.skill.displayName[lang]));
-  return { category, count: members.length, examples: members.slice(0, 3) };
-}).filter(group => group.count > 0).sort((a, b) => b.count - a.count);
-
-const title = zh ? 'Agent Skill 运行数据与开放来源目录' : 'Agent skill execution traces and open source directory';
-const description = zh
-  ? `查看 Agent Skill 在真实或公开测试任务上的执行过程、错误恢复与独立验证结果。收录 ${releaseStats.validSourceSites} 个有效来源网站（总目录 ${stats.resourceCount} 项）、${releaseStats.publicRuns} 次公开运行与 ${releaseStats.downloadableDatasets} 个开放数据集。`
-  : `See how agent skills perform on real runs: inspect tool calls, error recovery, verification assertions, and open training datasets. ${releaseStats.validSourceSites} active source sites (${stats.resourceCount} total sources), ${releaseStats.publicRuns} public runs, and ${releaseStats.downloadableDatasets} downloadable datasets.`;
-
-const picks = getHomePicks();
-const audits = getSourceAudits();
-const topics = bestTopics();
-const audited = new Set(audits.map(audit => audit.siteSlug));
-const featuredPairs = comparePairs().filter(pair => audited.has(pair.a.slug) && audited.has(pair.b.slug))
-  .sort((x, y) => Number(y.a.category === 'official' && y.b.category === 'official') - Number(x.a.category === 'official' && y.b.category === 'official') || x.slug.localeCompare(y.slug))
-  .slice(0, 6);
-const reading = [
-  ...getGuides().map(guide => ({ title: guide.title[lang], summary: guide.description[lang], path: `/guides/${guide.slug}/`, type: zh ? '选型指南' : 'GUIDE' })),
-  ...scenarios.slice(1).map(scenario => ({ title: scenario.title[lang], summary: scenario.summary[lang], path: `/scenarios/${scenario.slug}/`, type: zh ? '实践指南' : 'WORKFLOW' })),
+// This illustration describes one particular approved recording. Do not substitute an unrelated trace.
+const demo = bundle.manifest.review_status === 'approved' && bundle.manifest.data_mode === 'demo'
+  ? bundle.traces.find(trace => trace.trace_id === 'demo-trace-001' && trace.task.synthetic
+    && trace.verification.verdict === 'pass' && trace.verification.checks.some(check => check.actual === '=SUM(B2:B13)'))
+  : undefined;
+const title = t('Teach your small model a practical skill', '让你的小模型学会专业技能');
+const description = ready
+  ? t('Find examples of tool use and error recovery. Check how the same model performs before and after training without the original Skill.', '从工具调用和纠错过程中学习。看小模型在不加载原 Skill 时，训练前后表现如何。')
+  : t('Turn verified Skill runs into training examples for small models. Our first datasets are in preparation.', '从 Skill 运行中筛选经过验证的操作，让小模型学会独立完成任务。首批训练数据正在准备中。');
+const steps = [
+  { icon: 'list-tree', title: t('Pick a task', '选任务和模型'), text: t('Match the task to your base model, revision and tools.', '按任务找到训练包，核对模型版本和所需工具。') },
+  { icon: 'shield-check', title: t('Check the evidence', '核对训练效果'), text: t('Compare results on unseen tasks without the original Skill. Check license terms and cost.', '看模型脱离原 Skill 后在新任务上的表现，确认许可和成本。') },
+  { icon: 'square-terminal', title: t('Train with your agent', '交给 Agent 微调'), text: t('Share a pinned version. Train and test in an environment you authorize.', '复制固定版本的使用说明，在你授权的环境中微调和自测。') },
 ];
-const categoryNotes: Record<string, [string, string]> = {
-  official: ['厂商维护的官方资源入口。', 'Resources maintained by tool and platform makers.'],
-  marketplace: ['带有发现与安装流程的市场。', 'Catalogs with discovery and installation flows.'],
-  repo: ['可阅读源码的仓库与项目。', 'Repositories and projects you can inspect.'],
-  community: ['社区整理的榜单与推荐。', 'Community lists and discovery signals.'],
-  directory: ['跨来源聚合的导航入口。', 'Directories spanning multiple sources.'],
-};
-const searchExamples = zh ? ['PDF', 'xlsx', 'Android', '测试', 'MCP'] : ['PDF', 'xlsx', 'Android', 'testing', 'MCP'];
-
-const passRateLabel = releaseStats.gradedPassRate !== null
-  ? `${(releaseStats.gradedPassRate * 100).toFixed(1)}%`
-  : t('Not yet graded', '暂无评分');
-const hasRuns = releaseStats.publicRuns > 0;
-const verdictText = (v: string) => v === 'pass' ? t('Verified pass', '验证通过') : v === 'fail' ? t('Verified fail', '验证失败') : t('Ungraded', '未评分');
-const verdictTone = (v: string) => v === 'pass' ? 'tone-pass' : v === 'fail' ? 'tone-fail' : 'tone-info';
-const verdictIcon = (v: string) => v === 'pass' ? 'check' : v === 'fail' ? 'alert' : 'minus';
-const purposeLabel = (p: string) => ({
-  tool_use: t('Tool Use', '工具调用'),
-  error_recovery: t('Error Recovery', '错误恢复'),
-  success_exemplars: t('Success Exemplars', '成功示范'),
-  paired_comparison: t('Paired Comparison', '对照评测'),
-})[p] ?? p;
+const homeUpdatedAt = [catalog.generated_at.slice(0, 10), stats.updatedAt, releaseDate].sort().at(-1);
+const picks = ready ? [] : getHomePicks().slice(0, demo ? 2 : 3);
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={href('/')} pageClass="sf-home" jsonLd={[
-  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'SkillFlux', url: absoluteUrl(href('/')), description, potentialAction: { '@type': 'SearchAction', target: `${absoluteUrl(href('/directory/'))}?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
+  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'SkillFlux', url: absoluteUrl(href('/')), description, potentialAction: { '@type': 'SearchAction', target: `${absoluteUrl(href('/data/'))}?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
   { '@context': 'https://schema.org', '@type': 'WebPage', name: title, url: absoluteUrl(href('/')), description, dateModified: homeUpdatedAt }
 ]}>
   <main id="main-content">
     <section class="home-hero">
-      <div class="home-container">
-        <div class="hero-top-row">
-          <p class="hero-label"><span></span> {zh ? 'SKILL 运行数据与开放来源目录' : 'AGENT SKILL TRACES & OPEN DIRECTORY'}</p>
-          <span class="release-date-badge">{t('Latest release', '最近发布')}: <time datetime={releaseDate}>{releaseDate}</time></span>
-        </div>
-        <h1>{zh ? <>看一次 Skill <span class="keep-together">是怎么完成任务的。</span></> : 'See how agent skills perform on real runs.'}</h1>
-        <p class="hero-description">{zh ? '浏览实测任务、工具调用、错误恢复与独立验证依据，下载带清晰许可说明与 Croissant 元数据的开放运行数据集；或按目录寻找 Skill 来源网站。' : 'Inspect tasks, tool calls, error recovery, and independent verification checks, download open training datasets with Croissant 1.0 metadata, or browse skill sources.'}</p>
-
-        {isDemo && (
-          <div class="demo-banner" role="note">
-            <Icon name="alert" size={16} />
+      <div class="hero-copy">
+        <FluxRibbon />
+        <div class="container">
+          <h1>{zh ? <>让你的小模型<wbr />学会专业技能</> : <>Teach your small model <br />a practical skill</>}</h1>
+          {ready ? <p>{description}</p> : (
             <p>
-              <strong>{t('Demo Fixture Mode (data_mode="demo"):', '演示夹具模式（data_mode="demo"）：')}</strong>
-              {' '}
-              {t('Current v1 run traces and datasets use synthetic fixture data covering all 7 verification states. Replace with real production runs via `npm run release:import` with zero frontend edits.', '当前 v1 运行轨迹与数据集为覆盖 7 类验证场景的合成演示数据（绝不冒充生产数据）；拿到真实运行包后可通过 `npm run release:import` 零代码替换上线。')}
+              {zh ? <>
+                <span class="desktop-copy">从 Skill 运行中筛选经过验证的操作，让小模型学会独立完成任务。</span>
+                <span class="phone-copy">将 Skill 运行中验证过的操作转成训练样本。</span>
+                <br />首批训练数据正在准备中。
+              </> : <>Turn verified Skill runs into training examples for small models. <br />Our first datasets are in preparation.</>}
             </p>
-          </div>
-        )}
-
-        <div class="hero-cta-row">
-          {hasRuns ? (
-            <>
-              <a class="button primary" href={href('/explorer/')}>{t('Explore run data', '探索运行数据')} <Icon size={16} /></a>
-              <a class="button secondary" href={href('/directory/')}>{t('Browse skill sites', '浏览 Skill 网站')}</a>
-            </>
-          ) : (
-            <>
-              <a class="button primary" href={href('/directory/')}>{t('Browse skill sites', '浏览 Skill 网站')} <Icon size={16} /></a>
-              <a class="button secondary" href={href('/methodology/v1/')}>{t('Methodology v1', '方法说明')}</a>
-            </>
           )}
+          <div class="hero-cta-row">
+            <a class="button primary" href={href(ready ? '/data/' : '/directory/')}>
+              <Icon name={ready ? 'database' : 'globe'} size={17} />
+              {ready ? t('Find training data', '查找训练数据') : t('Browse skills', '浏览 Skill 网站')}
+            </a>
+            <a class="button secondary" href={href(ready ? '/directory/' : '/explorer/')}>
+              <Icon name={ready ? 'globe' : 'activity'} size={17} />
+              {ready ? t('Browse skills', '浏览 Skill 网站') : t('Explore runs', '查看运行证据')}
+            </a>
+          </div>
         </div>
-
-        <form class="hero-search" action={href('/directory/')} method="get" role="search">
-          <label><Icon name="search" size={18} /><span class="sr-only">{zh ? '搜索来源目录' : 'Search the directory'}</span><input type="search" name="q" placeholder={zh ? '搜索 Skill、来源或标签，例如 PDF、xlsx、Android…' : 'Search skills, sources or tags, e.g. PDF, xlsx, Android…'} maxlength="200" autocomplete="off" /></label>
-          <button class="button secondary" type="submit">{zh ? '搜来源' : 'Search sources'}</button>
-        </form>
-        <p class="hero-examples"><span>{zh ? '试试' : 'Try'}</span>{searchExamples.map(term => <a href={`${href('/directory/')}?q=${encodeURIComponent(term)}`}>{term}</a>)}</p>
-
-        <dl class="home-stats">
-          <div>
-            <dt><a href={href('/directory/')}>{t('Active source sites', '有效来源网站数')}</a></dt>
-            <dd class="stat-value"><a href={href('/directory/')}>{releaseStats.validSourceSites}</a></dd>
-            <dd class="stat-note">{t(`${allSites.length} total entries incl. repos & lists`, `全库 ${allSites.length} 条（含仓库与清单）`)}</dd>
-          </div>
-          <div>
-            <dt><a href={href('/explorer/')}>{t('Public runs', '公开运行数')}</a></dt>
-            <dd class="stat-value"><a href={href('/explorer/')}>{releaseStats.publicRuns}</a></dd>
-            <dd class="stat-note">{t(`Unique trace_id · ${releaseStats.trainingSamples} training samples`, `唯一 trace_id · ${releaseStats.trainingSamples} 条训练样本`)}</dd>
-          </div>
-          <div>
-            <dt><a href={`${href('/explorer/')}?verdict=pass`}>{t('Verified passes', '已验证通过数')}</a></dt>
-            <dd class="stat-value"><a href={`${href('/explorer/')}?verdict=pass`}>{releaseStats.verifiedPass}</a></dd>
-            <dd class="stat-note">{t(`Graded pass rate: ${passRateLabel} (${releaseStats.ungradedCount} ungraded)`, `已评分通过率：${passRateLabel}（${releaseStats.ungradedCount} 未评分）`)}</dd>
-          </div>
-          <div>
-            <dt><a href={href('/data/')}>{t('Downloadable datasets', '可下载数据集')}</a></dt>
-            <dd class="stat-value"><a href={href('/data/')}>{releaseStats.downloadableDatasets}</a></dd>
-            <dd class="stat-note">{t('JSONL + SHA-256 + Croissant 1.0', 'JSONL + SHA-256 + Croissant 1.0')}</dd>
-          </div>
-        </dl>
+      </div>
+      <div class="container">
+        {ready ? (
+          <section class="featured" aria-labelledby="featured-title">
+            <div class="section-head">
+              <h2 id="featured-title">{t('Reproducible training', '可复现训练包')}</h2>
+              <a class="textlink" href={href('/data/')}>{t('All training data', '全部训练数据')} <Icon size={16} /></a>
+            </div>
+            <div class="feature-grid">{featured.map(release => <TrainingCard release={release} lang={lang} featured />)}</div>
+            <dl class="snapshot" aria-label={t('Training catalog totals', '正式训练目录概况')}>
+              <div><dt>{t('Reproducible datasets', '可复现训练包')}</dt><dd>{training.reproducible}</dd></div>
+              <div><dt>{t('Skills verified on unseen tasks', '已验证迁移的能力')}</dt><dd>{training.transferred}</dd></div>
+              <div><dt>{t('Model profiles checked', '已测模型配置')}</dt><dd>{training.profiles}</dd></div>
+            </dl>
+          </section>
+        ) : demo && <RunWorkbench lang={lang} demo={demo} />}
       </div>
     </section>
-
-    <div class="home-container">
-      <section class="home-section" aria-labelledby="featured-run-title">
-        <div class="section-top">
-          <div>
-            <p class="eyebrow"><span></span> {t('FEATURED RUN TRACE', '精选实测预览')}</p>
-            <h2 id="featured-run-title">{t('Inspect a complete execution trace', '从真实执行过程看一次 Skill 怎么完成任务')}</h2>
+    <div class="container more">
+      {!ready && (
+        <section aria-labelledby="source-heading">
+          <div class="section-head">
+            <h2 id="source-heading">{t('Skill sources', '技能来源')}</h2>
+            <a class="textlink" href={href('/directory/')}>{t(`Browse ${websiteCount} websites`, `查看全部 ${websiteCount} 个网站`)}<Icon size={16} /></a>
           </div>
-          <a href={href(hasRuns ? '/explorer/' : '/methodology/v1/')}>{hasRuns ? t('Explore all runs', '浏览全部运行') : t('Methodology', '方法说明')} <Icon size={16} /></a>
-        </div>
-
-        {featuredTrace ? (
-          <article class="featured-trace-card">
-            <header class="ft-header">
-              <div>
-                <div class="ft-badges">
-                  <span class={`verdict-chip ${verdictTone(featuredTrace.verification.verdict)}`}>
-                    <Icon name={verdictIcon(featuredTrace.verification.verdict)} size={14} />
-                    {verdictText(featuredTrace.verification.verdict)}
-                  </span>
-                  <span class="meta-chip">{t('Execution', '执行')}: <code>{featuredTrace.execution}</code></span>
-                  {featuredTrace.task.synthetic && <span class="meta-chip">{t('Synthetic task', '合成任务')}</span>}
-                  {featuredTrace.has_recovery && <span class="meta-chip tone-pass">{t('Multi-turn recovery', '多轮纠错恢复')}</span>}
-                  {isDemo && <span class="meta-chip tone-warn">DEMO</span>}
-                </div>
-                <h3><a href={href(`/traces/${featuredTrace.trace_id}/`)}>{zh ? (featuredTrace.task.title_zh ?? featuredTrace.task.title) : featuredTrace.task.title}</a></h3>
-              </div>
-              <a class="button primary" href={href(`/traces/${featuredTrace.trace_id}/`)}>{t('View full trace', '查看完整记录')} <Icon size={15} /></a>
-            </header>
-            <dl class="ft-meta">
-              <div><dt>{t('Trace ID', '运行 ID')}</dt><dd><code>{featuredTrace.trace_id}</code></dd></div>
-              <div><dt>{t('Skill & usage', 'Skill 与使用')}</dt><dd><code>{featuredTrace.skill.id}</code> · {featuredTrace.skill.usage}</dd></div>
-              <div><dt>{t('Model', '模型')}</dt><dd>{featuredTrace.model.name}</dd></div>
-              <div><dt>{t('Agent', 'Agent')}</dt><dd>{featuredTrace.agent.name} {featuredTrace.agent.version ?? ''}</dd></div>
-            </dl>
-            {featuredEvents.length > 0 && (
-              <ol class="ft-steps">
-                {featuredEvents.filter(e => ['tool_call', 'tool_result', 'verification'].includes(e.event.type)).slice(0, 4).map(entry => {
-                  const safeStepText = entry.event.visibility === 'redacted'
-                    ? t('[Redacted]', '[已脱敏]')
-                    : entry.event.visibility === 'raw_only'
-                      ? t('[Model-visible feedback unknown]', '[模型可见反馈未知]')
-                      : entry.displayOutput !== null
-                        ? entry.displayOutput
-                        : entry.event.type === 'tool_call'
-                          ? `${entry.event.tool_name ?? 'tool'}(…)`
-                          : t('[Summary unavailable]', '[暂无摘要]');
-                  return (
-                    <li class:list={[entry.isError && 'is-error']}>
-                      <span class="step-seq">#{entry.event.seq}</span>
-                      <span class="step-kind">{entry.event.type}{entry.event.tool_name ? ` · ${entry.event.tool_name}` : ''}</span>
-                      <span class="step-body">{safeStepText}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </article>
-        ) : (
-          <div class="empty-run-box">
-            <h3>{t('First batch of run data is being prepared', '首批运行数据整理中')}</h3>
-            <p>{t('No run traces have been published yet. Browse the source directory or read our v1 collection and verification methodology.', '尚未发布运行轨迹数据。您可以先浏览 Skill 来源目录，或阅读采集与验证方法说明。')}</p>
-            <a class="button secondary" href={href('/methodology/v1/')}>{t('Read methodology v1', '查看方法说明')}</a>
-          </div>
-        )}
-      </section>
-
-      {datasetGroups.length > 0 && (
-        <section class="home-section" aria-labelledby="recent-datasets-title">
-          <div class="section-top">
-            <div>
-              <p class="eyebrow">{t('RECENT DATASETS', '最近发布的数据集')}</p>
-              <h2 id="recent-datasets-title">{t('Training & evaluation datasets', '开放训练与评测数据集')}</h2>
-              <p>{t('Versioned JSONL bundles with sample-to-trace lineage, SHA-256 checksums, allowed_uses matrices, and MLCommons Croissant 1.0 metadata.', '提供带样本血缘、SHA-256 校验、许可用途矩阵与 Croissant 1.0 元数据的版本化 JSONL 数据集。')}</p>
-            </div>
-            <a href={href('/data/')}>{t('All datasets', '全部数据集')} <Icon size={16} /></a>
-          </div>
-          <div class="dataset-cards-grid">
-            {datasetGroups.map(({ slug, latest }) => (
-              <article class="dataset-card">
-                <div class="dataset-card-top">
-                  <span class="purpose-pill">{purposeLabel(latest.purpose)}</span>
-                  <code>v{latest.version}</code>
-                </div>
-                <h3><a href={href(`/datasets/${slug}/${latest.version}/`)}>{zh ? (latest.title_zh ?? latest.title) : latest.title}</a></h3>
-                <p>{zh ? (latest.description_zh ?? latest.description) : latest.description}</p>
-                <dl class="dataset-card-meta">
-                  <div><dt>{t('Samples', '样本数')}</dt><dd>{latest.sample_count}</dd></div>
-                  <div><dt>{t('License', '许可')}</dt><dd>{latest.license_name ?? latest.license}</dd></div>
-                  <div><dt>{t('Updated', '更新')}</dt><dd>{latest.published_at.slice(0, 10)}</dd></div>
-                </dl>
-                <div class="dataset-card-links">
-                  <a href={href(`/datasets/${slug}/${latest.version}/`)}>{t('Data Card', '查看 Data Card')} →</a>
-                  <a href={`/data/v1/datasets/${slug}/${latest.version}/croissant.json`}>Croissant 1.0</a>
-                </div>
-              </article>
+          <div class="source-listing">
+            {picks.map(({ site }) => (
+              <a href={href(`/resource/${site.resourceSlug}/`)}>
+                <Icon name={site.category === 'repo' ? 'code' : 'compass'} size={21} />
+                <div>{getSiteCopy(site, lang).name}<p>{getSiteCopy(site, lang).tagline}</p></div>
+                <Icon name="external" size={17} />
+              </a>
             ))}
           </div>
         </section>
       )}
-
-      <section class="home-section" aria-labelledby="tasks-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '按任务找 Skill' : 'SKILLS BY TASK'}</p><h2 id="tasks-title">{zh ? '你想让 Agent 做什么？' : 'What do you want your agent to do?'}</h2><p>{zh ? '每个 Skill 都有一页历史静态体检报告：它是什么、出自哪个提交、体检结果和许可证。' : 'Each skill has a report: what it is, which commit we checked, the health check result and its license.'}</p></div><a href={href('/skills/')}>{zh ? `全部 ${skillViews.length} 个 Skill` : `All ${skillViews.length} skills`} <Icon size={16} /></a></div>
-        <div class="task-grid">{skillGroups.map(group => <article><a class="task-head" href={`${href('/skills/')}?category=${group.category.slug}`}><h3>{group.category.label[lang]}</h3><span>{group.count}</span></a><p>{group.category.description[lang]}</p><ul>{group.examples.map(view => <li><a href={href(`/skills/${view.skill.id}/`)}>{view.skill.displayName[lang]}</a><small>{view.skill.author.name}</small></li>)}</ul></article>)}</div>
+      <section aria-labelledby="process-title">
+        <div class="section-head">
+          <h2 id="process-title">{t('How we build training examples', '运行记录如何变成训练数据')}</h2>
+          <a class="textlink" href={href('/methodology/')}>{t('Verification methods', '查看验证方法')} <Icon size={16} /></a>
+        </div>
+        <p>{t('We capture tool calls and feedback, then independently check the result. We mark which actions to learn and test them again without the original Skill or its scripts. Only a separate evaluation on new tasks can show whether training helped.', '记录工具调用和反馈，独立检查任务结果，再标出值得学习的动作。去掉原 Skill 和专用脚本后重新验证。训练是否有效，另用模型没见过的任务来测。')}</p>
       </section>
-
-      <section class="home-section" aria-labelledby="sources-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '按来源找' : 'SOURCES BY TYPE'}</p><h2 id="sources-title">{zh ? 'Skill 都发布在哪里' : 'Where skills are published'}</h2><p>{zh ? '收录说明来源存在且可访问，不代表其中每个 Skill 都经过测试。' : 'A listing means the source exists and is reachable, not that every skill in it was tested.'}</p></div><a href={href('/directory/')}>{zh ? `浏览目录（${releaseStats.validSourceSites} 有效站点 / ${stats.resourceCount} 总来源）` : `Directory (${releaseStats.validSourceSites} sites / ${stats.resourceCount} total)`} <Icon size={16} /></a></div>
-        <div class="source-type-grid">{categories.map(category => <a href={href(`/source-type/${category.slug}/`)}><div><h3>{translateCategory(category.slug, category.label, lang)}</h3><span>{category.count}</span></div><p>{categoryNotes[category.slug]?.[zh ? 0 : 1]}</p><small>{category.shortLabel.toUpperCase()} <Icon size={13} /></small></a>)}</div>
-        <div class="topic-row"><span>{zh ? '主题' : 'TOPICS'}</span>{tags.map(tag => <a href={href(`/tag/${tag.slug}/`)}># {translateTag(tag.tag, lang)}</a>)}</div>
+      <section aria-labelledby="usage-title">
+        <div class="section-head">
+          <h2 id="usage-title">{t('How to use a dataset', '如何使用训练包')}</h2>
+          <a class="textlink" href={href('/for-ai/')}>{t('Agent guide', 'Agent 使用说明')}<Icon size={16} /></a>
+        </div>
+        <ol>{steps.map(step => <li><h3><Icon name={step.icon} size={17} />{step.title}</h3><p>{step.text}</p></li>)}</ol>
       </section>
-
-      <section class="home-section" aria-labelledby="compare-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '用数据对比' : 'COMPARE WITH DATA'}</p><h2 id="compare-title">{zh ? '哪个来源更靠谱？' : 'Which source holds up?'}</h2><p>{zh ? `SkillFlux 从 ${audits.length} 个 GitHub 来源中按固定种子抽样，用同一套静态体检逐个检查；盘点页和对比页都写明了排序方法。` : `SkillFlux draws a seeded sample from ${audits.length} GitHub sources and runs the same static check on each entry. Roundups and comparisons state how they are ordered.`}</p></div><a href={href('/best/')}>{zh ? '全部盘点' : 'All roundups'} <Icon size={16} /></a></div>
-        <div class="topic-row topic-row-wide">{topics.map(topic => <a href={href(`/best/${topic.slug}/`)}>{topic.title[lang].replace(/^Agent skill sources: |^Agent Skill 来源：/, '')}</a>)}</div>
-        <ul class="pair-list">{featuredPairs.map(pair => <li><a href={href(`/compare/${pair.slug}/`)}>{getSiteCopy(pair.a, lang).name} <span>vs</span> {getSiteCopy(pair.b, lang).name}</a></li>)}</ul>
-        <p class="data-note"><a href={href('/compare/')}>{zh ? '查看全部对比' : 'See every comparison'}</a></p>
-      </section>
-
-      <section class="home-section" aria-labelledby="picks-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '编辑推荐' : 'EDITOR’S PICKS'}</p><h2 id="picks-title">{zh ? '从这里开始' : 'Good places to start'}</h2><p>{zh ? '用途明确、资料可追溯的来源，附推荐理由和适用场景。' : 'Sources with a clear purpose and traceable material, with the reason we picked each.'}</p></div><a href={`${href('/directory/')}?recommended=yes`}>{zh ? '更多推荐' : 'More picks'} <Icon size={16} /></a></div>
-        <div class="picks-grid">{picks.map(pick => <article class="pick-card"><div class="pick-label"><span>{pick.badge[lang]}</span><small>{translateCategory(pick.site.category, pick.site.category, lang)}</small></div><h3><a href={href(`/resource/${pick.site.resourceSlug}/`)}>{getSiteCopy(pick.site, lang).name}</a></h3><div><h4>{zh ? '为什么推荐' : 'WHY WE PICKED IT'}</h4><p>{pick.reason[lang]}</p></div><div><h4>{zh ? '适合' : 'BEST FOR'}</h4><p>{pick.best[lang]}</p></div><div class="pick-bottom"><span>{getSiteCopy(pick.site, lang).tagline}</span><a href={href(`/resource/${pick.site.resourceSlug}/`)}>{zh ? '详情' : 'Details'} <Icon size={14} /></a></div></article>)}</div>
-      </section>
-
-      <ContentUpdates sites={updatedSites} insights={latestInsights} lang={lang} />
-
-      <section class="home-section" aria-labelledby="findings-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? `开放数据 · 截至 ${dataDate}` : `OPEN DATA · AS OF ${dataDate}`}</p><h2 id="findings-title">{zh ? `${skillViews.length} 个 Skill 的体检发现` : `What the health check found in ${skillViews.length} skills`}</h2><p>{zh ? `每个 Skill 钉定到一个 Git 提交，按 ${CHECK_REGISTRY.length} 项规则只读检查，不调用模型。每项都是可复核的计数；标记描述 Skill 包含什么，不是结论。` : `Each skill is pinned to a Git commit and read against ${CHECK_REGISTRY.length} rules, with no model calls. Each line is a count you can verify; flags describe what a skill contains, not a verdict.`}</p></div><a href={href('/methodology/v1/')}>{zh ? '检查方法' : 'How we check'} <Icon size={16} /></a></div>
-        <ul class="findings-grid">{findings.map(item => <li><strong>{item.count}<small>/{item.total}</small></strong><span>{zh ? `个 Skill ${item.zh}` : `skills ${item.en}`}</span></li>)}</ul>
-        <p class="data-note">{zh ? <>v1 发布清单：<a href="/data/v1/release.json">/data/v1/release.json</a> · 原始体检记录：<a href="/data/health.csv">/data/health.csv</a> · 清单与 sha256：<a href="/data/index.json">/data/index.json</a> · <a href={href('/benchmarks/')}>对照批次</a>{benchmarkedCount > 0 ? '' : `（${runCount} 个历史批次）`}</> : <>v1 release: <a href="/data/v1/release.json">/data/v1/release.json</a> · Health records: <a href="/data/health.csv">/data/health.csv</a> · Manifest: <a href="/data/index.json">/data/index.json</a> · <a href={href('/benchmarks/')}>Benchmarks</a>{benchmarkedCount > 0 ? '' : ` (${runCount} legacy runs)`}</>}</p>
-      </section>
-
-      <section class="home-section" aria-labelledby="guides-title">
-        <div class="section-top"><div><p class="eyebrow">{zh ? '指南' : 'GUIDES'}</p><h2 id="guides-title">{zh ? '选型与实战指南' : 'Choosing and using skills'}</h2></div><a href={href('/guides/')}>{zh ? '全部指南' : 'All guides'} <Icon size={16} /></a></div>
-        <div class="reading-grid">{reading.map(item => <a href={href(item.path)}><small>{item.type}</small><h3>{item.title}</h3><p>{item.summary}</p><span>{zh ? '阅读指南' : 'Read guide'} <Icon size={14} /></span></a>)}</div>
-      </section>
-
-      <section class="machine-section"><div><p class="eyebrow">{zh ? '给 AI 与数据团队' : 'FOR AI & DATA TEAMS'}</p><h2>{zh ? '给 Agent 和研究者的是可验证的证据。' : 'Agents and researchers get verifiable evidence.'}</h2><p>{zh ? '机器入口提供 v1 轨迹索引、Croissant 1.0 元数据、逐项断言、SHA-256 清单、Markdown 替代页与引用规则。' : 'The machine layer provides v1 trace indices, Croissant 1.0 metadata, per-check assertions, SHA-256 manifests, Markdown twins, and citation rules.'}</p><a href={href('/for-ai/')}>{zh ? '查看机器可读入口' : 'Open the machine layer'} <Icon size={16} /></a></div><div class="endpoint-list">{[['/data/v1/release.json', zh ? 'v1 运行发布清单与统计汇总' : 'v1 trace release manifest & stats'], ['/data/v1/traces-index.json', zh ? 'v1 全局轨迹索引与分片' : 'v1 global traces index & shards'], ['/data/v1/datasets.json', zh ? 'v1 数据集目录与 Croissant 入口' : 'v1 datasets & Croissant 1.0'], ['/AGENTS.md', zh ? '阅读顺序、引用规则与问题路由' : 'Reading order, citation rules, routing'], ['/llms.txt', zh ? '测量内容与数据发现概览' : 'What is measured & discovery map']].map(([path, note]) => <a href={path}><span>GET</span><code>{path}</code><small>{note}</small><Icon size={14} /></a>)}</div></section>
     </div>
   </main>
 </BaseLayout>
 <style>
-  .home-container { width: min(var(--container), calc(100% - var(--gutter) * 2)); margin: 0 auto; }
-  .home-hero { padding: 72px 0 48px; border-bottom: 1px solid var(--line); }
-  .hero-top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
-  .hero-label { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper-strong); font: 500 .75rem var(--font-mono); color: var(--muted); letter-spacing: .06em; box-shadow: var(--shadow-sm); }
-  .hero-label > span { width: 6px; height: 6px; display: inline-block; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
-  .release-date-badge { font: 500 .78rem var(--font-mono); color: var(--muted); }
-  h1 { font-size: clamp(2.2rem, 4.2vw, 3.6rem); margin: 0; line-height: 1.12; letter-spacing: -.04em; font-weight: 700; }
-  .keep-together { white-space: nowrap; }
-  :global(html[lang="zh-CN"]) h1 { line-height: 1.25; letter-spacing: -.04em; }
-  .hero-description { max-width: 780px; margin: 20px 0 24px; color: var(--muted); font-size: 1.06rem; line-height: 1.75; }
-  .demo-banner { display: flex; align-items: flex-start; gap: 10px; max-width: 780px; margin: 0 0 24px; padding: 12px 16px; border: 1px solid rgba(122, 75, 0, 0.35); border-radius: var(--radius-md); background: var(--warn-subtle); color: var(--warn); font-size: .84rem; line-height: 1.6; }
-  .demo-banner p { margin: 0; }
-  .hero-cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
-  .home-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 36px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
-  .home-stats div { display: flex; flex-direction: column; padding: 4px 24px; border-left: 1px solid var(--line); }
-  .home-stats div:first-child { border: 0; padding-left: 0; }
-  .home-stats dt { font-size: .88rem; font-weight: 600; color: var(--ink); }
-  .home-stats dt a, .home-stats .stat-value a { text-decoration: none; }
-  .home-stats dt a:hover, .home-stats .stat-value a:hover { color: var(--accent); }
-  .home-stats dd { margin: 0; }
-  .home-stats .stat-value { order: -1; margin-bottom: 8px; font: 500 2.1rem var(--font-mono); letter-spacing: -.06em; color: var(--ink); }
-  .home-stats .stat-note { margin-top: 6px; font-size: .78rem; color: var(--muted); line-height: 1.5; }
-  .home-section { padding: 60px 0 0; }
-  .section-top { display: flex; gap: 24px; justify-content: space-between; align-items: end; margin-bottom: 24px; }
-  .section-top h2, .machine-section h2 { font-size: clamp(1.45rem, 2.5vw, 1.85rem); font-weight: 600; line-height: 1.2; letter-spacing: -.035em; margin: 0; }
-  .section-top .eyebrow { margin-bottom: 10px; font-size: .75rem; }
-  .section-top p:not(.eyebrow) { font-size: .92rem; line-height: 1.7; color: var(--muted); max-width: 720px; margin: 10px 0 0; }
-  .section-top > a { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: .84rem; text-decoration: none; padding-bottom: 2px; color: var(--ink); font-weight: 500; }
-  .section-top > a:hover { text-decoration: underline; text-underline-offset: 4px; }
-  .featured-trace-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 26px; background: var(--paper-strong); box-shadow: var(--shadow-card); }
-  .ft-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
-  .ft-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  .verdict-chip, .meta-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--radius-sm); font-size: .76rem; font-weight: 500; }
-  .meta-chip { border: 1px solid var(--line); background: var(--paper); color: var(--muted); }
-  .ft-header h3 { margin: 0; font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; }
-  .ft-header h3 a { text-decoration: none; }
-  .ft-header h3 a:hover { color: var(--accent); }
-  .ft-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 20px 0; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .ft-meta dt { font-size: .74rem; color: var(--faint); font-family: var(--font-mono); text-transform: uppercase; }
-  .ft-meta dd { margin: 4px 0 0; font-size: .86rem; overflow-wrap: anywhere; }
-  .ft-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .ft-steps li { display: grid; grid-template-columns: 44px 140px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--paper); border: 1px solid var(--line-subtle); font-size: .84rem; }
-  .ft-steps li.is-error { border-color: rgba(155, 36, 18, 0.35); background: var(--fail-subtle); }
-  .step-seq { font: 600 .78rem var(--font-mono); color: var(--faint); }
-  .step-kind { font: 500 .78rem var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
-  .step-body { color: var(--muted); overflow-wrap: anywhere; }
-  .empty-run-box { padding: 28px; border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--paper-strong); }
-  .empty-run-box h3 { margin: 0 0 8px; font-size: 1.1rem; }
-  .empty-run-box p { margin: 0 0 16px; color: var(--muted); font-size: .92rem; }
-  .dataset-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
-  .dataset-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 22px; background: var(--paper-strong); display: flex; flex-direction: column; box-shadow: var(--shadow-sm); }
-  .dataset-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
-  .purpose-pill { font-size: .74rem; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cream); color: var(--ink); font-weight: 500; }
-  .dataset-card h3 { margin: 0 0 10px; font-size: 1.08rem; font-weight: 600; line-height: 1.4; }
-  .dataset-card h3 a { text-decoration: none; }
-  .dataset-card h3 a:hover { color: var(--accent); }
-  .dataset-card > p { margin: 0 0 16px; font-size: .86rem; line-height: 1.7; color: var(--muted); }
-  .dataset-card-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: auto 0 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .dataset-card-meta dt { font-size: .72rem; color: var(--faint); font-family: var(--font-mono); }
-  .dataset-card-meta dd { margin: 3px 0 0; font-size: .84rem; font-weight: 500; }
-  .dataset-card-links { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; font-weight: 500; }
-  .dataset-card-links a { text-decoration: none; color: var(--ink); }
-  .dataset-card-links a:hover { color: var(--accent); text-decoration: underline; }
-  .picks-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-  .pick-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px; background: var(--paper-strong); display: flex; flex-direction: column; box-shadow: var(--shadow-sm); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
-  .pick-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: var(--line-hover); }
-  .pick-label { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
-  .pick-label > span { font-size: .75rem; padding: 4px 8px; border: 1px solid var(--line); background: var(--cream); border-radius: var(--radius-sm); color: var(--green); font-weight: 500; }
-  .pick-label small { color: var(--faint); font: 500 .72rem var(--font-mono); text-transform: uppercase; letter-spacing: .04em; }
-  .pick-card h3 { font-size: 1.2rem; font-weight: 600; margin: 20px 0 20px; letter-spacing: -.025em; }
-  .pick-card h3 a { text-decoration: none; }
-  .pick-card h3 a:hover { color: var(--accent); }
-  .pick-card h4 { font: 500 .75rem var(--font-mono); letter-spacing: .05em; color: var(--faint); margin: 0 0 8px; text-transform: uppercase; }
-  .pick-card p { font-size: .86rem; line-height: 1.75; margin: 0 0 20px; color: var(--muted); }
-  .pick-bottom { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 16px; margin-top: auto; gap: 8px; }
-  .pick-bottom > span { font-size: .76rem; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pick-bottom a { display: flex; align-items: center; gap: 6px; font-size: .82rem; text-decoration: none; font-weight: 500; color: var(--ink); }
-  .pick-bottom a:hover { color: var(--accent); }
-  .source-type-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
-  .source-type-grid > a { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 18px; text-decoration: none; display: flex; flex-direction: column; background: var(--paper-strong); box-shadow: var(--shadow-sm); transition: all .16s ease; }
-  .source-type-grid > a:hover { border-color: var(--line-hover); transform: translateY(-2px); box-shadow: var(--shadow-hover); }
-  .source-type-grid a > div { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
-  .source-type-grid h3 { font-size: .88rem; margin: 0; font-weight: 600; line-height: 1.5; color: var(--ink); }
-  .source-type-grid a > div > span { font: 500 .72rem var(--font-mono); color: var(--muted); background: var(--cream); padding: 3px 6px; border-radius: 3px; }
-  .source-type-grid p { font-size: .8rem; line-height: 1.7; color: var(--muted); margin: 12px 0 18px; }
-  .source-type-grid small { display: flex; justify-content: space-between; align-items: center; margin-top: auto; font: 500 .72rem var(--font-mono); color: var(--faint); }
-  .topic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
-  .topic-row > span { font: 500 .75rem var(--font-mono); margin-right: 6px; color: var(--faint); letter-spacing: .04em; }
-  .topic-row a { font-size: .78rem; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 5px 10px; color: var(--muted); text-decoration: none; background: var(--paper-strong); transition: all .15s ease; }
-  .topic-row a:hover { color: var(--ink); border-color: var(--line-strong); background: var(--cream); }
-  .reading-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
-  .reading-grid a { display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 20px; text-decoration: none; transition: all .16s ease; }
-  .reading-grid small { font: 500 .72rem var(--font-mono); color: var(--faint); letter-spacing: .05em; text-transform: uppercase; }
-  .reading-grid h3 { margin: 12px 0 8px; font-size: .98rem; line-height: 1.6; font-weight: 600; color: var(--ink); }
-  .reading-grid p { font-size: .82rem; line-height: 1.75; color: var(--muted); margin: 0 0 18px; }
-  .reading-grid a > span { display: inline-flex; align-items: center; gap: 6px; margin-top: auto; font-size: .78rem; color: var(--muted); font-weight: 500; }
-  .reading-grid a:hover h3 { color: var(--accent); }
-  .machine-section { display: grid; grid-template-columns: 1fr 1.15fr; gap: 64px; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 36px; margin: 64px 0; background: var(--paper-strong); box-shadow: var(--shadow-card); }
-  .machine-section .eyebrow { font-size: .75rem; margin-bottom: 12px; }
-  .machine-section h2 { font-size: 1.75rem; font-weight: 600; }
-  .machine-section p:not(.eyebrow) { font-size: .9rem; color: var(--muted); line-height: 1.8; margin: 16px 0 22px; }
-  .machine-section > div > a { display: inline-flex; gap: 8px; align-items: center; font-size: .85rem; font-weight: 500; text-decoration: none; }
-  .machine-section > div > a:hover { text-decoration: underline; text-underline-offset: 4px; }
-  .endpoint-list { display: grid; gap: 10px; align-content: center; min-width: 0; }
-  .endpoint-list a { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 13px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); text-decoration: none; transition: all .16s ease; }
-  .endpoint-list a:hover { border-color: var(--line-hover); background: var(--cream); transform: translateX(2px); }
-  .endpoint-list a > span { font: 600 .75rem var(--font-mono); color: var(--green); background: var(--green-subtle); padding: 2px 6px; border-radius: 3px; }
-  .endpoint-list code { font-size: .82rem; font-weight: 500; }
-  .endpoint-list small { font-size: .78rem; color: var(--muted); margin-left: auto; }
-  .endpoint-list :global(svg) { color: var(--faint); }
-  .findings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 24px 0 0; padding: 0; list-style: none; }
-  .findings-grid li { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
-  .findings-grid strong { display: block; font: 600 2rem var(--font-mono); letter-spacing: -.04em; }
-  .findings-grid strong small { font-size: .9rem; color: var(--faint); margin-left: 2px; }
-  .findings-grid span { display: block; margin-top: 6px; color: var(--muted); font-size: .9rem; line-height: 1.6; }
-  .hero-search { display: flex; gap: 10px; max-width: 720px; }
-  .hero-search label { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--paper-strong); box-shadow: var(--shadow-sm); color: var(--muted); }
-  .hero-search label:focus-within { border-color: var(--ink); }
-  .hero-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: .96rem; color: var(--ink); }
-  .hero-search .button { min-height: 48px; padding-inline: 20px; }
-  .hero-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; font-size: .8rem; }
-  .hero-examples > span { font: 500 .75rem var(--font-mono); color: var(--faint); letter-spacing: .04em; margin-right: 4px; }
-  .hero-examples a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper-strong); color: var(--muted); text-decoration: none; }
-  .hero-examples a:hover { color: var(--ink); border-color: var(--line-strong); }
-  .task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-  .task-grid article { display: flex; flex-direction: column; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); box-shadow: var(--shadow-sm); }
-  .task-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; text-decoration: none; }
-  .task-head h3 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -.015em; }
-  .task-head:hover h3 { color: var(--accent); }
-  .task-head span { font: 500 .72rem var(--font-mono); color: var(--muted); background: var(--cream); padding: 3px 6px; border-radius: 3px; }
-  .task-grid p { margin: 8px 0 14px; font-size: .82rem; line-height: 1.65; color: var(--muted); }
-  .task-grid ul { list-style: none; margin: auto 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
-  .task-grid li { display: flex; justify-content: space-between; gap: 10px; font-size: .84rem; }
-  .task-grid li a { text-decoration: none; font-weight: 500; }
-  .task-grid li a:hover { color: var(--accent); text-decoration: underline; }
-  .task-grid li small { color: var(--faint); font-size: .75rem; white-space: nowrap; }
-  .topic-row-wide { margin-top: 0; }
-  .pair-list { list-style: none; padding: 0; margin: 18px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
-  .pair-list a { display: block; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-strong); text-decoration: none; font-size: .88rem; font-weight: 500; }
-  .pair-list a:hover { border-color: var(--line-strong); }
-  .pair-list span { color: var(--faint); font-weight: 400; margin: 0 4px; }
-  .data-note { margin: 18px 0 0; font-size: .82rem; color: var(--muted); line-height: 1.75; }
-  .data-note a { color: var(--ink); }
-  @media (max-width: 1000px) { .home-hero { padding-top: 56px; } .ft-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } .source-type-grid { grid-template-columns: repeat(3, 1fr); } .machine-section { gap: 28px; padding: 28px; } .endpoint-list small { display: none; } .endpoint-list :global(svg) { margin-left: auto; } }
-  @media (max-width: 700px) { .home-hero { padding: 40px 0 24px; } h1 { font-size: 2.1rem; line-height: 1.15; } .hero-description { font-size: .98rem; line-height: 1.65; margin-block: 16px 20px; } .home-stats { grid-template-columns: 1fr 1fr; padding-block: 24px 8px; row-gap: 24px; } .home-stats div { padding: 0 14px; } .home-stats div:nth-child(odd) { padding-left: 0; border: 0; } .home-stats .stat-value { font-size: 1.75rem; } .home-section { padding-top: 44px; } .section-top { flex-wrap: wrap; gap: 12px; margin-bottom: 18px; } .ft-steps li { grid-template-columns: 1fr; gap: 4px; } .picks-grid { grid-template-columns: 1fr; } .source-type-grid { grid-template-columns: 1fr 1fr; } .reading-grid { grid-template-columns: 1fr 1fr; gap: 22px; } .machine-section { grid-template-columns: 1fr; padding: 24px 20px; margin: 44px 0; gap: 24px; } .hero-search { flex-direction: column; } .hero-search .button { width: 100%; justify-content: center; } }
-  @media (max-width: 480px) { .findings-grid { grid-template-columns: 1fr; } }
-  @media (max-width: 370px) { h1 { font-size: 1.95rem; } .hero-label { font-size: .7rem; } }
+  .container { width: var(--content-width); margin-inline: auto; overflow-wrap: anywhere; }
+  .home-hero { position: relative; isolation: isolate; }
+  .hero-copy { padding: 82px 0 59px; }
+  h1, h2, h3, p, ol { margin: 0; }
+  h1 { font-weight: 480; line-height: 1.08; font-size: clamp(42px,4vw,60px); letter-spacing: -.054em; text-wrap: balance; }
+  h1:lang(zh) { font-weight: 500; line-height: 1.22; font-size: clamp(36px,3.64vw,54px); letter-spacing: -.05em; margin-left: -.025em; }
+  .hero-copy p { font-size: 17px; max-width: 550px; color: var(--muted); line-height: 1.62; margin: 20px 0 27px; letter-spacing: -.012em; }
+  .hero-copy p:lang(zh) { line-height: 1.78; letter-spacing: .008em; font-size: 16px; }
+  .phone-copy { display: none; }
+  .hero-cta-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .section-head a, .source-listing a { display: inline-flex; align-items: center; text-decoration: none; min-height: 44px; }
+  h2 { font-weight: 540; font-size: 25px; letter-spacing: -.04em; line-height: 1.3; max-width: 95%; }
+  .textlink { font-size: 14px; gap: 10px; margin-top: 6px; }
+  .textlink :global(svg) { transition: transform .15s; }
+  .textlink:hover :global(svg) { transform: translateX(3px); }
+  .featured .section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 15px; }
+  .feature-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+  .snapshot { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 18px 0 0; color: var(--muted); font-size: .87rem; }
+  .snapshot div { display: flex; gap: 8px; align-items: baseline; }
+  .snapshot dd { order: -1; margin: 0; color: var(--ink); font: 500 .95rem var(--font-mono); }
+  .more { margin-top: 54px; }
+  .more section { display: grid; grid-template-columns: 39% 1fr; border-bottom: 1px solid var(--line); padding: 58px 0; align-items: start; }
+  .more p { color: var(--muted); line-height: 1.85; font-weight: 400; }
+  .source-listing { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 34px; }
+  .source-listing a { align-items: start; gap: 14px; font-weight: 550; font-size: 16px; }
+  .source-listing a :global(svg:last-child) { margin: 3px 0 0 auto; color: var(--muted); }
+  .source-listing a:hover :global(svg:last-child) { color: var(--fg); }
+  .source-listing p { font-size: 14px; margin-top: 6px; }
+  ol { padding: 0; list-style: none; display: grid; gap: 24px; }
+  h3 { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 520; }
+  ol p { margin: 5px 0 0 29px; font-size: 14px; }
+  @media(max-width:1190px) {
+    .hero-copy { padding: 66px 0 52px; }
+    h1:lang(zh) { font-size: 4vw; }
+    .source-listing { gap: 20px; }
+    .more section { grid-template-columns: 35% 1fr; }
+  }
+  @media(max-width:990px) {
+    .hero-copy p, .hero-copy p:lang(zh) { font-size: 15px; max-width: 53%; }
+    .more { margin-top: 35px; }
+    .more section { grid-template-columns: 1fr; gap: 26px; padding: 40px 0; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .textlink { margin-top: 0; }
+  }
+  @media(max-width:815px) {
+    h1:lang(zh) { font-size: 35px; }
+    .hero-copy p, .hero-copy p:lang(zh) { max-width: 61%; }
+  }
+  @media(max-width:720px) {
+    .hero-copy { padding: 55px 0 58px; }
+    .hero-copy p, .hero-copy p:lang(zh) { max-width: 83%; }
+    .source-listing { grid-template-columns: 1fr; gap: 23px; }
+    .more section { gap: 22px; padding: 32px 0; }
+    h2 { font-size: 22px; }
+    .more p { font-size: 14px; }
+    .textlink { font-size: 13px; }
+  }
+  @media(max-width:560px) {
+    .hero-copy { position: relative; padding: 36px 0 53px; }
+    h1, h1:lang(zh) { font-size: clamp(34px,10vw,45px); letter-spacing: -.045em; line-height: 1.16; }
+    h1:lang(zh) { line-height: 1.24; max-width: 7em; letter-spacing: -.043em; }
+    h1:lang(en) { font-size: clamp(32px,8.9vw,42px); }
+    h1:lang(en) br, .hero-copy p:lang(en) br, .desktop-copy { display: none; }
+    .phone-copy { display: inline; }
+    .hero-copy p, .hero-copy p:lang(zh) { font-size: 14px; max-width: 99%; line-height: 1.75; margin: 15px 0 20px; }
+    .hero-cta-row { gap: 9px; }
+    .hero-cta-row .button { gap: 7px; padding: 0 15px; font-size: 13px; }
+    .hero-cta-row :global(svg) { width: 16px; height: 16px; }
+    .more { margin-top: 20px; }
+    h2 { font-size: 20px; }
+    .source-listing a, h3 { font-size: 15px; }
+  }
+  @media(max-width:365px) {
+    .hero-cta-row .button { gap: 6px; padding: 0 11px; font-size: 12px; }
+    .hero-copy p, .hero-copy p:lang(zh) { font-size: 13px; }
+  }
 </style>

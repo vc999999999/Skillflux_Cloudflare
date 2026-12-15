@@ -1,7 +1,7 @@
 export const SITE = {
   name: "SkillFlux",
   shortName: "SkillFlux",
-  description: "SkillFlux tests AI agent skills and publishes the results as open data, alongside a directory of skill sources for Claude Code, Codex and Cursor.",
+  description: "Find training data for small models by skill, check the evidence for a specific model revision, and explore execution traces and the Skill directory. Training runs in your own environment.",
   url: process.env.SITE_URL || "https://skillflux.app",
   locale: "en",
   author: "SkillFlux",
@@ -27,15 +27,16 @@ export const SITE = {
 } as const;
 
 export const ENDPOINTS = [
+  { path: "/data/v2/catalog.json", label: "Training data", description: "Start here for approved versions, withdrawal status, licenses and exact student profiles. Recheck before use." },
   { path: "/AGENTS.md", label: "Agent entry point", description: "How agents should read and cite SkillFlux: reading order, citation rules and routing." },
   { path: "/ai/tasks/index.json", label: "Task index", description: "Start from a task: each task file lists checked skills and skill sources with evidence URLs." },
   { path: "/data/claims.json", label: "Claims ledger", description: "Every statement SkillFlux publishes about a skill or source, with method, date, evidence URL and a verified flag." },
   { path: "/llms.txt", label: "LLM quick map", description: "What SkillFlux measures, every skill's headline result, citation rules, then the source directory." },
   { path: "/llms-full.txt", label: "Full text", description: "Every skill with summary, license, commit and results, plus the complete source directory." },
-  { path: "/data/index.json", label: "Dataset manifest", description: "Every data file (JSON, CSV, JSONL, JSON Schema) with size and sha256. CC BY 4.0." },
+  { path: "/data/index.json", label: "Dataset manifest", description: "Sizes and SHA-256 for site-hosted files. Each version carries its own license." },
   { path: "/data/v1/release.json", label: "v1 trace release", description: "Versioned skill execution trace release manifest with data_mode, summary stats, and sha256." },
   { path: "/data/v1/traces-index.json", label: "v1 traces index", description: "Lightweight index of published execution traces with filter facets and shard URLs." },
-  { path: "/data/v1/datasets.json", label: "v1 datasets catalog", description: "Training-ready trace datasets with Croissant 1.0 metadata, allowed_uses, and SHA-256 downloads." },
+  { path: "/data/v1/datasets.json", label: "v1 archive", description: "Historical traces or synthetic format examples. Exclude from training selection." },
   { path: "/index.json", label: "JSON index", description: "Skills with results, benchmark runs, and directory sources in one structured file." },
   { path: "/feed.xml", label: "RSS feed", description: "New benchmark reports, new sources and skill deep-dives." },
   { path: "/benchmarks/feed.xml", label: "Benchmarks RSS", description: "One item per skill in each published benchmark run." },

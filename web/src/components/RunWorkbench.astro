@@ -1,0 +1,404 @@
+---
+import StudioIcon from './Icon.astro';
+import { localizePath, type Language } from '../lib/i18n';
+import type { TraceRecord } from '../lib/release-schema';
+import { buildTimelinePairs, getTraceEvents } from '../lib/releases';
+
+type Props = { lang: Language; demo: TraceRecord };
+const { lang, demo } = Astro.props;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const trace = localizePath(`/traces/${demo.trace_id}/`, lang);
+const timeline = buildTimelinePairs(getTraceEvents(demo.trace_id));
+const { checks, grader } = demo.verification;
+const labels: Record<string, string> = {
+  'output-file-valid-xlsx': t('Valid workbook', '工作簿格式有效'),
+  'uses-live-sum-formula': t('Live SUM formula', '保留动态 SUM 公式'),
+  'zero-formula-errors': t('No formula errors', '公式错误为 0'),
+};
+
+// This four-step illustration only describes the original, publicly visible Excel recording.
+const input = timeline.find(({ event }) => event.seq === 2)?.event.payload.input;
+const error = timeline.find(({ event, isError }) => event.seq === 5 && isError)?.displayOutput;
+const total = timeline.find(({ event }) => event.seq === 9)?.displayOutput?.match(/Total = (\d+\.\d+) via =SUM\(B2:B13\)/)?.[1];
+if (!input || typeof input !== 'object' || !('path' in input) || input.path !== '.claude/skills/xlsx/SKILL.md'
+  || !error?.includes('#REF! in Summary!B14 (range B2:B15') || !total
+  || !checks.some(check => check.name === 'uses-live-sum-formula' && check.actual === '=SUM(B2:B13)')
+  || !checks.every(check => check.passed)) return null;
+
+const steps = [
+  {
+    icon: 'book-open', label: t('Read the Skill', '读取技能说明'), short: t('Read', '读取'),
+    heading: t('Read the Excel instructions', '读取 Excel 技能说明'),
+    description: t('Use a dynamic SUM formula for the total, then recalculate the workbook.', '合计金额需要用动态公式计算。保存工作簿后，重新计算并检查结果。'),
+    file: 'SKILL.md', copy: input.path, resultIcon: 'book-open', result: input.path,
+  },
+  {
+    icon: 'square-terminal', label: t('Build report', '生成月报'), short: t('Build', '生成'),
+    heading: t('Locate the formula error', '定位合计公式错误'),
+    description: t('The first recalculation reported an error in cell B14. The range extends beyond the last detail row.', '首次重算在 B14 发现错误。求和范围越过了最后一行明细，把合计行也算了进去。'),
+    file: 'LibreOffice', copy: '=SUM(B2:B15)', resultIcon: 'triangle-alert', result: t('Range includes row 14', '求和范围包含第 14 行'),
+  },
+  {
+    icon: 'file-pen-line', label: t('Fix formula', '修复合计公式'), short: t('Repair', '修复'),
+    heading: t('Repair an Excel formula', '修复 Excel 合计公式'),
+    description: t('The sum included its own cell. Stop at row 13 to exclude the total.', '原公式误将合计行计入总和。把范围改到第 13 行，排除合计行。'),
+    file: 'summary.xlsx', copy: '=SUM(B2:B13)', resultIcon: 'circle-check', result: t('Recalculated total', '重算结果'),
+  },
+  {
+    icon: 'rotate-cw', label: t('Recalculate', '重新计算'), short: t('Recheck', '复算'),
+    heading: t('Recalculate the workbook', '重新计算工作簿'),
+    description: t('The workbook now uses a live formula. Recalculation found no formula errors.', '重新生成月报并计算工作簿。合计行保留了动态公式，未发现公式错误。'),
+    file: 'summary.xlsx', copy: total, resultIcon: 'circle-check', result: t('0 formula errors', '公式错误为 0'),
+  },
+];
+const demoTitle = t('Synthetic demo', '合成演示');
+const copyLabel = t('Copy', '复制');
+const expandLabel = t('Expand preview', '放大预览');
+---
+<div class="workbench" data-workbench>
+  <section class="app" aria-label={demoTitle}>
+    <div class="apbar">
+      <div class="railhead">
+        <button type="button" class="togglebar" aria-label={t('Toggle sidebar', '切换侧边栏')} aria-expanded="true" aria-controls="demo-tools">
+          <StudioIcon name="panel-left" size={17} />
+        </button>
+        {t('Run evidence', '运行证据')}
+      </div>
+      <div class="crumbs">
+        <StudioIcon name="folder" size={17} /> xlsx <StudioIcon name="chevron-right" size={17} />
+        <span><a href={trace}>{demo.trace_id}</a></span>
+      </div>
+      <div class="demo"><StudioIcon name="flask-conical" size={17} />{demoTitle}</div>
+      <button type="button" class="expand" aria-label={expandLabel} title={expandLabel} aria-pressed="false">
+        <StudioIcon name="maximize-2" size={17} /><StudioIcon name="minimize-2" size={17} />
+      </button>
+    </div>
+    <div class="appbody">
+      <aside id="demo-tools">
+        <div class="railcaption">{t('Tool calls', '工具调用')} <span>{steps.length}</span></div>
+        <div class="stages">
+          {steps.map((step, i) => (
+            <button type="button" data-step={i} aria-pressed={i === 2 ? 'true' : 'false'} aria-controls={`demo-view-${i}`}>
+              <StudioIcon name={step.icon} size={17} />
+              <span class="long">{step.label}</span><span class="short">{step.short}</span>
+              <StudioIcon name={i === 1 ? 'circle-alert' : 'check'} size={17} />
+            </button>
+          ))}
+        </div>
+        <a class="all" href={trace}>
+          <StudioIcon name="list-tree" size={17} />{t(`View all ${timeline.length} events`, `查看全部 ${timeline.length} 条事件`)}<StudioIcon name="arrow-up-right" size={17} />
+        </a>
+      </aside>
+      <div class="evidence" aria-live="polite">
+        {steps.map((step, i) => (
+          <article data-view={i} id={`demo-view-${i}`} hidden={i !== 2}>
+            <h2>{step.heading}</h2>
+            <p>{step.description}</p>
+            <div class="diff">
+              <div class="file">
+                <StudioIcon name={i === 0 ? 'file-text' : 'file-spreadsheet'} size={17} />
+                <span>{step.file}</span>{i === 2 && <><i>/</i> Summary!B14</>}
+                <button type="button" data-copy={step.copy} title={copyLabel} aria-label={copyLabel}>
+                  <StudioIcon name="copy" size={17} /><StudioIcon name="check" size={17} />
+                </button>
+              </div>
+              <div class="code">
+                {i === 0 && <><div>Use live SUM formulas</div><div>Run scripts/recalc.py</div></>}
+                {i === 1 && <><div>Summary!B14</div><div class="del">=SUM(B2:B15) <em>#REF!</em></div></>}
+                {i === 2 && <>
+                  <div class="del"><b>−</b>=SUM(B2:B1<mark>5</mark>) <em>#REF!</em></div>
+                  <div class="add"><b>+</b>=SUM(B2:B1<mark>3</mark>)</div>
+                </>}
+                {i === 3 && <><div>Summary!B14</div><div class="add">=SUM(B2:B13) <em>{total}</em></div></>}
+              </div>
+            </div>
+            <div class="result">
+              <StudioIcon name={step.resultIcon} size={17} />{step.result}
+              {i === 2 && <strong>{Number(total).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>}
+            </div>
+          </article>
+        ))}
+        <span role="status" class="sr-only" data-copy-status></span>
+      </div>
+      <section class="verified">
+        <div class="vheading">
+          <StudioIcon name="shield-check" size={17} />{t('Verification', '独立核验')}<strong>{checks.filter(c => c.passed).length}/{checks.length}</strong>
+        </div>
+        <ul>{checks.map(check => <li><StudioIcon name="circle-check" size={17} />{labels[check.name] ?? check.name}</li>)}</ul>
+        <div class="verifier">{grader}</div>
+        <a class="full" href={`${trace}#verification`}>{t('View checks', '查看核验详情')}<StudioIcon name="arrow-up-right" size={17} /></a>
+      </section>
+    </div>
+  </section>
+</div>
+
+<script>
+  for (const frame of document.querySelectorAll<HTMLElement>('[data-workbench]')) {
+    const app = frame.querySelector<HTMLElement>('.app')!;
+    const steps = app.querySelectorAll<HTMLButtonElement>('[data-step]');
+    const views = app.querySelectorAll<HTMLElement>('[data-view]');
+    for (const step of steps) {
+      step.addEventListener('click', () => {
+        for (const item of steps) item.setAttribute('aria-pressed', String(step === item));
+        for (const view of views) view.hidden = view.dataset.view !== step.dataset.step;
+      });
+    }
+
+    const zh = document.documentElement.lang.startsWith('zh');
+    const status = app.querySelector<HTMLElement>('[data-copy-status]')!;
+    for (const button of app.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+      let timer: number;
+      button.addEventListener('click', async () => {
+        const text = button.dataset.copy!;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          window.prompt(zh ? '请手动复制以下内容' : 'Copy this text manually', text);
+          return;
+        }
+        button.classList.add('copied');
+        status.textContent = zh ? '已复制到剪贴板' : 'Copied to clipboard';
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          button.classList.remove('copied');
+          status.textContent = '';
+        }, 1400);
+      });
+    }
+
+    const toggle = app.querySelector<HTMLButtonElement>('.togglebar')!;
+    toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded', String(!app.classList.toggle('compact')));
+    });
+
+    // Move the same controls into the top layer so state and focus survive zoom.
+    const expand = app.querySelector<HTMLButtonElement>('.expand')!;
+    const label = expand.title;
+    const zoom = document.createElement('dialog');
+    zoom.className = 'run-zoom';
+    zoom.setAttribute('aria-label', app.getAttribute('aria-label')!);
+    expand.addEventListener('click', () => {
+      if (zoom.open) return zoom.close();
+      frame.style.height = app.offsetHeight + 'px';
+      frame.classList.add('focus');
+      frame.append(zoom);
+      zoom.append(app);
+      expand.setAttribute('aria-pressed', 'true');
+      expand.title = 'Esc';
+      zoom.showModal();
+      expand.focus({ preventScroll: true });
+    });
+    zoom.addEventListener('close', () => {
+      frame.classList.remove('focus');
+      frame.style.removeProperty('height');
+      frame.append(app);
+      zoom.remove();
+      expand.setAttribute('aria-pressed', 'false');
+      expand.title = label;
+      expand.focus({ preventScroll: true });
+    });
+    matchMedia('(max-width: 720px)').addEventListener('change', event => {
+      if (!event.matches) return;
+      if (zoom.open) zoom.close();
+      app.classList.remove('compact');
+      toggle.setAttribute('aria-expanded', 'true');
+    });
+  }
+</script>
+
+<style>
+  .app :global(svg) { display: block; flex: none; width: 17px; height: 17px; }
+  button, a { display: inline-flex; align-items: center; justify-content: center; color: inherit; font: inherit; cursor: pointer; gap: 8px; transition: color .14s, background-color .14s, box-shadow .18s, transform .15s; }
+  button { border: 0; background: transparent; padding: 0; }
+  button:active { transform: scale(.975); }
+  a { text-decoration: none; }
+  h2 { margin: 0; }
+  .crumbs, .demo, .file, .vheading, .railhead, .result, .apbar, .railcaption { display: flex; align-items: center; }
+  .workbench :global(dialog.run-zoom) { width: min(96%, 1300px); max-width: none; max-height: 95vh; padding: 0; border: 0; background: transparent; border-radius: 18px; }
+  .workbench :global(dialog.run-zoom::backdrop) { background: #050507bd; }
+  :global(html:has(dialog.run-zoom[open])) { overflow: hidden; }
+  .focus .app { display: flex; flex-direction: column; max-height: min(95vh, 550px); box-shadow: none; overflow: auto; }
+  .app {
+    --app-line: #ffffff14;
+    --soft: #a7a8af;
+    --dim: #909199;
+    --ok: #6cc9a5;
+    --red: #ff8e82;
+    --rail: 218px;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #191a1e;
+    color: #f2f2f4;
+    box-shadow: 0 24px 56px -10px var(--shadow),0 8px 18px -7px var(--shadow),0 0 0 5px #93949819;
+    position: relative;
+    font-size: 14px;
+    line-height: 1.5;
+    color-scheme: dark;
+    letter-spacing: -.008em;
+  }
+  .app:after { content: ''; position: absolute; inset: 0; pointer-events: none; border: 1px solid #ffffff1a; border-radius: inherit; }
+  .apbar {
+    height: 54px;
+    border-bottom: 1px solid var(--app-line);
+    font-size: 13px;
+    gap: 0;
+    padding-right: 13px;
+    background: linear-gradient(175deg,#242529,#1d1e21);
+  }
+  .railhead { width: var(--rail); gap: 10px; padding-left: 14px; font-weight: 500; }
+  .apbar button, .file button { width: 32px; height: 32px; border-radius: 6px; color: var(--soft); }
+  .apbar button:hover, .file button:hover { background: #ffffff11; color: white; }
+  .crumbs { color: var(--soft); gap: 10px; padding-left: 30px; }
+  .crumbs :global(.lucide), .file :global(.lucide) { width: 16px; }
+  .crumbs :global(.lucide-chevron-right) { width: 13px; color: #86868c; }
+  .crumbs span { color: #d2d3d6; }
+  .demo { margin: 0 12px 0 auto; font-size: 12px; gap: 6px; color: #c2c3c9; }
+  .demo :global(svg) { width: 15px; }
+  .demo:after { content: ""; margin-left: 10px; height: 14px; width: 1px; background: var(--app-line); }
+  .appbody { display: grid; grid-template-columns: var(--rail) 1fr 260px; min-height: 336px; }
+  aside { display: flex; flex-direction: column; background: #1b1c20; border-right: 1px solid var(--app-line); padding: 24px 12px 19px; }
+  .railcaption { padding: 0 12px; margin-bottom: 13px; gap: 8px; color: var(--dim); font-size: 12px; }
+  .railcaption span { background: #ffffff0c; min-width: 17px; border-radius: 5px; font-size: 11px; text-align: center; }
+  .short { display: none; }
+  .stages { display: flex; flex-direction: column; gap: 5px; }
+  .stages button, .all { min-height: 40px; justify-content: flex-start; gap: 11px; color: #bdbec4; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+  .stages button:hover, .all:hover { color: white; background: #ffffff08; }
+  .stages button :global(.lucide:last-child), .all :global(.lucide:last-child) { margin-left: auto; width: 14px; color: var(--dim); }
+  .stages button :global(.lucide-circle-alert:last-child) { color: var(--red); }
+  .stages button[aria-pressed=true] { color: white; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff05; }
+  .all { margin-top: auto; color: var(--soft); font-size: 12px; }
+  .evidence { min-width: 0; background: #151619; padding: 32px 34px; }
+  article h2 { line-height: 1.28; font-weight: 540; font-size: 23px; letter-spacing: -.025em; }
+  article p { margin: 11px 0 22px; color: var(--soft); font-size: 14px; line-height: 1.72; }
+  .diff { background: #101114; border: 1px solid #ffffff1c; border-radius: 10px; overflow: hidden; font-size: 13px; }
+  .file { gap: 9px; min-height: 41px; padding: 0 7px 0 14px; font-size: 12px; color: var(--soft); background: #1e1f23; border-bottom: 1px solid var(--app-line); }
+  .file span { color: #dedee2; font-size: 13px; }
+  .file i { font-style: normal; opacity: .45; }
+  .file button { margin-left: auto; }
+  .file button :global(.lucide) { width: 15px; }
+  .file button :global(.lucide-check), .file button.copied :global(.lucide-copy), .expand :global(.lucide-minimize-2), .focus .expand :global(.lucide-maximize-2) { display: none; }
+  .file button.copied :global(.lucide-check), .focus .expand :global(.lucide-minimize-2) { display: block; color: var(--ok); }
+  .code { font: 13.5px/1.5 var(--font-mono); color: #d9d9dc; padding: 7px 0; }
+  .code div { display: flex; align-items: center; padding: 0 16px; min-height: 32px; white-space: nowrap; }
+  .code b { width: 25px; color: inherit; font-weight: 400; }
+  .code em { margin-left: auto; font-style: normal; font-size: 12px; color: inherit; }
+  .code .del { background: #ed55471b; color: #ffaaa2; }
+  .code .add { background: #3cce8c19; color: #9fe5c3; }
+  mark { color: inherit; background: #ff5f563b; border-radius: 3px; }
+  .add mark { background: #31d48738; }
+  .result { margin-top: 17px; color: var(--soft); gap: 8px; font-size: 13px; }
+  .result :global(.lucide) { width: 16px; color: var(--ok); }
+  .result strong { font: 480 13px var(--font-mono); color: #e8e8eb; }
+  .verified { padding: 32px 24px 24px; border-left: 1px solid var(--app-line); display: flex; flex-direction: column; }
+  .vheading { font-size: 15px; font-weight: 510; gap: 8px; }
+  .vheading :global(svg) { width: 18px; height: 18px; }
+  .vheading strong { margin-left: auto; font: 500 12px var(--font-mono); color: var(--ok); }
+  .verified ul { display: grid; padding: 0; gap: 16px; margin: 26px 0 21px; font-size: 13px; color: #d2d3d8; }
+  .verified li { display: flex; align-items: center; gap: 10px; }
+  .verified li :global(svg) { width: 16px; color: var(--ok); }
+  .verifier { color: var(--dim); font: 12px/1.6 var(--font-mono); padding-top: 16px; border-top: 1px solid var(--app-line); margin-bottom: 26px; }
+  .full { margin-top: auto; padding: 9px 12px; background: #ffffff0b; color: #e6e6e9; border: 1px solid #ffffff18; border-radius: 8px; font-size: 13px; }
+  .full:hover { background: #ffffff16; }
+  .full :global(svg) { width: 15px; }
+  .compact .appbody { grid-template-columns: 1fr 260px; }
+  .compact aside { display: none; }
+  .focus .appbody { flex: 1; }
+  .focus .apbar { flex-shrink: 0; }
+  .focus .evidence { padding-block: 54px; }
+  .focus .verified { padding-block: 54px; }
+  .focus article h2 { font-size: 28px; }
+  .focus .stages { gap: 12px; }
+  .focus .code div { min-height: 40px; }
+  .focus .code { font-size: 16px; }
+  .focus article p { font-size: 16px; }
+  @media (max-width: 1190px) {
+    .app { --rail: 192px; }
+    .appbody { grid-template-columns: var(--rail) 1fr 225px; }
+    .evidence { padding: 30px 24px; }
+    .verified { padding: 30px 18px 24px; }
+    .stages button, .all { padding-inline: 10px; gap: 9px; }
+    .crumbs { padding-left: 24px; }
+  }
+  @media (max-width: 990px) {
+    .appbody, .compact .appbody { grid-template-columns: var(--rail) 1fr; min-height: 0; }
+    .compact .appbody { grid-template-columns: minmax(0,1fr); }
+    .appbody aside { grid-row: span 2; }
+    .verified { padding: 17px 24px; border: 0; border-top: 1px solid var(--app-line); flex-direction: row; align-items: center; gap: 16px; }
+    .verified ul, .verified .verifier { display: none; }
+    .full { margin: 0 0 0 auto; padding: 7px 11px; }
+    .vheading { font-size: 14px; gap: 10px; }
+    .focus .verified { padding-block: 22px; }
+    .focus .app { max-height: 95vh; }
+  }
+  @media (max-width: 720px) {
+    .appbody, .compact .appbody { display: block; }
+    .app { border-radius: 15px; }
+    .appbody aside { padding: 5px 12px 0; border: 0; border-bottom: 1px solid var(--app-line); }
+    .railcaption, .all, .togglebar, .expand, .demo:after, .stages button :global(.lucide:last-child), .railhead, .crumbs :global(.lucide-folder), .crumbs :global(.lucide-chevron-right) { display: none; }
+    .apbar { height: 48px; padding: 0 18px; }
+    .crumbs { padding: 0; font-size: 0; gap: 0; }
+    .crumbs span { font-size: 12px; font-family: var(--font-mono); }
+    .demo { margin-right: 0; font-size: 11px; }
+    .stages { display: grid; grid-template-columns: repeat(4,1fr); gap: 0; }
+    .stages button {
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 2px 10px;
+      min-height: 54px;
+      font-size: 12px;
+      border-radius: 0;
+      border-bottom: 2px solid transparent;
+    }
+    .stages button[aria-pressed=true] { background: none; color: #fff; box-shadow: none; border-bottom-color: #eee; }
+    .stages button :global(svg) { width: 16px; height: 16px; }
+    .stages button[aria-pressed=false] { color: #a0a1aa; }
+    .long { display: none; }
+    .short { display: block; }
+    .evidence { padding: 20px 18px 18px; }
+    article h2 { font-size: 20px; }
+    article p { margin: 9px 0 16px; font-size: 13px; }
+    .file { padding-left: 12px; gap: 6px; font-size: 11px; }
+    .file span { font-size: 12px; }
+    .result { font-size: 12px; margin-top: 14px; }
+    .code { font-size: 13px; }
+    .verified { padding: 12px 18px; gap: 6px; }
+  }
+
+  @media (max-width: 560px) {
+    .app { margin-inline: -2px; border-radius: 14px; box-shadow: 0 18px 38px -8px var(--shadow),0 4px 12px -4px var(--shadow),0 0 0 3px #93949819; }
+    .verified { padding: 10px 17px; }
+    .vheading { gap: 7px; font-size: 13px; }
+    .full { padding: 5px 0; font-size: 12px; min-height: 38px; gap: 5px; background: none; border: 0; }
+    .file button { height: 39px; }
+    .file { min-height: 39px; }
+    .code div { padding: 0 12px; }
+    .code b { width: 19px; }
+    .result { font-size: 12px; letter-spacing: -.02em; }
+  }
+  @media (max-width: 365px) {
+    .evidence { padding: 18px 13px; }
+    .apbar, .verified { padding-inline: 13px; }
+    .stages button { font-size: 11px; }
+    .file { font-size: 10px; gap: 5px; }
+    .file span { font-size: 11px; }
+    .vheading { font-size: 12px; }
+    .result { font-size: 11px; gap: 6px; }
+    .result :global(svg) { width: 14px; }
+  }
+  .crumbs a { min-height: 44px; }
+  .crumbs a:hover { text-decoration: underline; }
+  @media (max-width: 400px) {
+    .code { font-size: 12px; }
+    .code em { font-size: 11px; }
+    .result { overflow-wrap: anywhere; }
+  }
+  @media (max-width: 365px) {
+    .code div { padding-inline: 8px; }
+    .code { font-size: 11.5px; }
+    .apbar .crumbs span { font-size: 11px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a, button { transition: none; }
+  }
+</style>

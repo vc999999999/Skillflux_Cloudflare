@@ -549,7 +549,7 @@ export function renderLlmsText(generatedAt = new Date().toISOString(), insights:
     "## Machine-readable endpoints",
     ...ENDPOINTS.map((endpoint) => `- ${endpoint.path}: ${endpoint.description}`),
     "",
-    "Use /llms-full.txt for the complete plain-text catalog and /index.json for structured data.",
+    "Use /llms-full.txt for the source directory, /index.json for structured data and /data/v2/catalog.json for training decisions.",
     ""
   ].join("\n");
 }

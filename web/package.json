@@ -13,15 +13,19 @@
     "test": "vitest run",
     "typecheck": "astro check && tsc --project tsconfig.worker.json",
     "types:worker": "wrangler types edge/worker-env.d.ts --config wrangler.workers.jsonc",
-    "validate": "tsx scripts/validate-data.ts",
+    "validate": "tsx scripts/validate-data.ts && tsx scripts/validate-training.ts",
+    "training:validate": "tsx scripts/validate-training.ts",
     "release:validate": "tsx scripts/validate-release.ts",
     "release:scan": "tsx scripts/scan-release.ts",
     "release:import": "tsx scripts/import-release.ts",
-    "deploy": "SITE_URL=https://skillflux.app npm run build && wrangler deploy --config wrangler.workers.jsonc --keep-vars"
+    "deploy": "npm run training:validate -- --published --remote && SITE_URL=https://skillflux.app npm run build && npm run release:scan -- --include-dist && wrangler deploy --config wrangler.workers.jsonc --keep-vars"
   },
   "dependencies": {
+    "@skillflux/bench": "*",
     "astro": "^7.0.10",
-    "@skillflux/bench": "*"
+    "lucide-static": "1.92.0",
+    "yaml": "^2.9.0",
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.9",

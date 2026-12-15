@@ -4,10 +4,13 @@ import { GONE_HEADERS, renderGonePage, resolveRoute, type GoneRules } from '../s
 declare const __SEO_REDIRECTS__: Record<string, string>;
 declare const __SEO_PAGES__: string[];
 declare const __SEO_GONE__: GoneRules;
+declare const __DATA_TYPES__: Record<string, string>;
+declare const __WITHDRAWN__: string[];
 const redirects = __SEO_REDIRECTS__;
 const pages = new Set(__SEO_PAGES__);
 const gone = __SEO_GONE__;
 const primaryHost = 'skillflux.app';
+const machineFile = (path: string) => /\.[a-z][a-z0-9]+$/i.test(path) || path.startsWith('/data/v2/');
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -16,7 +19,7 @@ export default {
     if (['skillflux.cn', 'www.skillflux.cn', 'www.skillflux.app'].includes(url.hostname)) {
       // The .cn domain served Chinese pages at the root; keep that reader on Chinese.
       // Machine files (.txt, .json, .xml) keep their path.
-      const chinese = url.hostname.endsWith('skillflux.cn') && !/\.[a-z0-9]+$/i.test(url.pathname)
+      const chinese = url.hostname.endsWith('skillflux.cn') && !machineFile(url.pathname)
         && !/^\/(?:zh|en)(?:\/|$)/.test(url.pathname);
       url.protocol = 'https:';
       url.hostname = primaryHost;
@@ -29,6 +32,11 @@ export default {
     }
     if (/^\/(?:_worker\.js|\.assetsignore)\/?$/.test(url.pathname)) {
       return new Response('Not found', { status: 404, headers: { 'X-Robots-Tag': 'noindex, follow' } });
+    }
+    let path: string;
+    try { path = decodeURIComponent(url.pathname); } catch { return new Response(null, { status: 400 }); }
+    if (__WITHDRAWN__.some(prefix => path.startsWith(prefix))) {
+      return new Response(null, { status: 410, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
     }
     const decision = resolveRoute(url.pathname, redirects, gone);
     if (decision?.kind === 'redirect') return Response.redirect(new URL(decision.location + url.search, url.origin).href, 301);
@@ -51,6 +59,18 @@ export default {
       headers: response.headers
     });
     if (errorPage) result.headers.delete('Location');
+    // The status snapshot can change even when a version is immutable.
+    if (/^\/(?:zh\/)?(?:datasets\/|data\/v2\/|data\/index\.json|index\.json|AGENTS\.md|llms(?:-full)?\.txt)/.test(path)) {
+      result.headers.set('Cache-Control', 'no-cache, must-revalidate');
+    }
+    const mediaType = __DATA_TYPES__[path];
+    if (result.ok && mediaType) {
+      result.headers.set('Content-Type', mediaType + (/^text\/|json/.test(mediaType) ? '; charset=utf-8' : ''));
+      if (path.startsWith('/data/v2/datasets/') && !/json|^text\/(?:plain|markdown|csv)$/.test(mediaType)) {
+        result.headers.set('Content-Disposition', 'attachment');
+      }
+    }
+    if (result.ok && /^\/(?:AGENTS|datasets\/.+|traces\/.+)\.md$/.test(path)) result.headers.set('Content-Type', 'text/markdown; charset=utf-8');
     if (result.status === 404) result.headers.set('X-Robots-Tag', 'noindex, follow');
     if (isFacetedUrl(url) && result.headers.get('Content-Type')?.includes('text/html')) {
       result.headers.set('X-Robots-Tag', 'noindex, follow');

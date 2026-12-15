@@ -6,6 +6,17 @@ import { getIndexableSites, getSites, getTagIndex, buildIndexPayload } from '../
 import { isResourceIndexable } from '../src/lib/resource-editorial';
 
 describe('resource and URL indexing policy', () => {
+  it('keeps the unfiltered catalog and base version indexable', () => {
+    for (const prefix of ['', '/zh']) {
+      const faceted = (path: string) => isFacetedUrl(new URL('https://skillflux.app' + prefix + path));
+      for (const key of ['q', 'capability', 'task', 'model', 'skill', 'method', 'license', 'evidence', 'language', 'version']) {
+        expect(faceted('/data/?' + key + '=x')).toBe(true);
+      }
+      expect(faceted('/datasets/test/1.0.0/?profile=small')).toBe(true);
+      expect(faceted('/datasets/test/1.0.0/')).toBe(false);
+      expect(faceted('/data/?utm_campaign=link')).toBe(false);
+    }
+  });
   it('excludes query variants, including blank filters, without excluding tracking or real pagination', () => {
     for (const path of ['/directory/?q=', '/en/directory/?agent=claude&type=mcp', '/directory/?sort=newest', '/explorer/?verdict=pass', '/zh/explorer/?source=github-com-anthropics-skills&page=2']) {
       expect(isFacetedUrl(new URL(path, 'https://skillflux.app'))).toBe(true);

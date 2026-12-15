@@ -7,11 +7,12 @@ export interface DirectoryFilters {
   usecase: string;
   recommended: string;
   hasRuns: string;
+  hasTraining: string;
   bucket: 'websites' | 'other' | 'all';
   sort: 'recommended' | 'name' | 'newest';
 }
 
-export const directoryFacets = ['category', 'region', 'trust', 'kind', 'usecase', 'recommended', 'hasRuns'] as const;
+export const directoryFacets = ['category', 'region', 'trust', 'kind', 'usecase', 'recommended', 'hasRuns', 'hasTraining'] as const;
 
 export function readDirectoryFilters(
   params: URLSearchParams,
@@ -22,13 +23,14 @@ export function readDirectoryFilters(
   const category = params.get('category') ?? 'all';
   const hasRunsParam = params.get('has-runs') ?? params.get('hasRuns');
   const hasRuns = hasRunsParam === 'yes' || hasRunsParam === '1' ? 'yes' : 'all';
+  const hasTraining = params.get('has-training') === 'yes' ? 'yes' : 'all';
 
   let bucket: DirectoryFilters['bucket'] = 'websites';
   if (explicitBucket === 'websites' || explicitBucket === 'other' || explicitBucket === 'all') {
     bucket = explicitBucket;
   } else if (category === 'repo' || (options?.websiteCategories && category !== 'all' && !options.websiteCategories.has(category))) {
     bucket = 'other';
-  } else if (hasRuns === 'yes') {
+  } else if (hasRuns === 'yes' || hasTraining === 'yes') {
     bucket = 'all';
   }
 
@@ -41,6 +43,7 @@ export function readDirectoryFilters(
     usecase: params.get('usecase') ?? 'all',
     recommended: params.get('recommended') === 'yes' ? 'yes' : 'all',
     hasRuns,
+    hasTraining,
     bucket,
     sort: sort === 'name' || sort === 'newest' ? sort : 'recommended',
   };
@@ -48,13 +51,14 @@ export function readDirectoryFilters(
 
 export function writeDirectoryFilters(url: URL, filters: DirectoryFilters): URL {
   const result = new URL(url);
-  for (const key of ['q', ...directoryFacets, 'has-runs', 'bucket'] as const) {
+  for (const key of ['q', ...directoryFacets, 'has-runs', 'has-training', 'bucket'] as const) {
     result.searchParams.delete(key);
   }
   for (const key of ['q', 'category', 'region', 'trust', 'kind', 'usecase', 'recommended'] as const) {
     if (filters[key] && (key === 'q' || filters[key] !== 'all')) result.searchParams.set(key, filters[key]);
   }
   if (filters.hasRuns === 'yes') result.searchParams.set('has-runs', 'yes');
+  if (filters.hasTraining === 'yes') result.searchParams.set('has-training', 'yes');
   if (filters.bucket !== 'websites') result.searchParams.set('bucket', filters.bucket);
   result.searchParams.delete('sort');
   if (filters.sort !== 'recommended') result.searchParams.set('sort', filters.sort);
@@ -63,7 +67,7 @@ export function writeDirectoryFilters(url: URL, filters: DirectoryFilters): URL 
 
 export type DirectoryRow = {
   search: string; category: string; region: string; trust: string;
-  kind?: string; usecase?: string; recommended?: string; hasRuns?: string; bucket?: string;
+  kind?: string; usecase?: string; recommended?: string; hasRuns?: string; hasTraining?: string; bucket?: string;
 };
 
 export function matchesDirectoryRow(row: DirectoryRow, filters: DirectoryFilters): boolean {
@@ -87,7 +91,7 @@ export function resolveBucketForFilterChange(
   filters: DirectoryFilters,
   changedFacet?: (typeof directoryFacets)[number]
 ): DirectoryFilters['bucket'] {
-  if (changedFacet === 'hasRuns' && filters.hasRuns === 'yes') {
+  if ((changedFacet === 'hasRuns' || changedFacet === 'hasTraining') && filters[changedFacet] === 'yes') {
     return 'all';
   }
   const currentMatches = rows.filter(row => matchesDirectoryRow(row, filters)).length;

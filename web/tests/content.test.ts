@@ -85,6 +85,10 @@ describe("SkillFlux catalog", () => {
   });
 
   it("computes directory stats from source data", () => {
+    const index = buildIndexPayload();
+    expect(index.endpoints.filter(e => e.path === '/data/v2/catalog.json')).toHaveLength(1);
+    expect(index.site.description).toContain('small models');
+    expect(JSON.stringify(index.endpoints)).not.toMatch(/training-ready/i);
     const stats = getDirectoryStats();
 
     expect(stats.resourceCount).toBe(getSites().length);

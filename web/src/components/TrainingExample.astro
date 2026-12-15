@@ -1,0 +1,97 @@
+---
+import Icon from './Icon.astro';
+import { getSiteBySlug } from '../lib/content';
+import { localizePath, type Language } from '../lib/i18n';
+import { exampleSteps } from '../lib/training-example';
+import type { TrainingExample, TrainingEntry } from '../lib/training-schema';
+
+type Props = { example: TrainingExample; entry: TrainingEntry; lang: Language };
+const { example, entry, lang } = Astro.props;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const { sample, labels, lineage, verification } = example;
+const source = lineage.source_id && getSiteBySlug(lineage.source_id);
+const trace = lineage.trace_url && localizePath(new URL(lineage.trace_url).pathname, lang);
+const roles = { user: t('Task', '用户任务'), assistant: t('Student', '学生动作'), tool: t('Feedback', '工具反馈'), system: t('System', '系统说明') };
+const badge = (target: boolean) => target ? t('Learning target', '学习目标') : t('Context only', '仅作上下文');
+---
+<article class="example" id={`sample-${sample.sample_id}`}>
+  <header>
+    <code>{sample.sample_id}</code>
+    <span>{lineage.truncated ? t('Truncated preview', '已截断的预览') : t('Student input', '加工后的学生输入')}</span>
+  </header>
+  <ol>
+    {exampleSteps(example).map(({ message, index, target, calls }) => (
+      <li data-message-index={index} data-target={String(target)}>
+        <div class="role"><code>#{index}</code> {roles[message.role]}</div>
+        <div>
+          {message.content && <>
+            <span class:list={['badge', target && 'learning']}>{badge(target)}</span>
+            <p>{message.content}</p>
+          </>}
+          {calls.map(({ call, target, exclusion, reply }) => (
+            <div class="call" data-call-id={call.id} data-target={String(target)}>
+              <span class:list={['badge', target && 'learning']}>{badge(target)}</span>
+              <code>{call.id} · {call.function.name}</code>
+              <pre>{JSON.stringify(call.function.arguments, null, 2)}</pre>
+              {exclusion && <small>{t('Excluded', '排除原因')} · {exclusion.reason}</small>}
+              {reply ? <div class="reply" data-message-index={reply.index} data-target="false">
+                <small>#{reply.index} · {roles.tool} · {call.id} · {badge(false)}</small>
+                <p>{reply.content}</p>
+              </div> : <small>{t('No unique matching reply', '缺少可唯一配对的反馈')}</small>}
+            </div>
+          ))}
+        </div>
+      </li>
+    ))}
+  </ol>
+  <footer>
+    <strong><Icon name="shield" size={18} /> {t('Verification', '复核依据')}</strong>
+    <p>{verification.summary[lang]}</p>
+    <small>{t('Transformation', '转换版本')} {lineage.transformation_version} · {lineage.independent_replay
+      ? t('Independently replayed', '已独立重放') : t('Independent replay unavailable', '未提供独立重放')}
+      {!verification.originals_public && t(' · Original files withheld', ' · 核验结论可查，原件未公开')}</small>
+    <div class="links">
+      {trace && <a data-trace-link href={`${trace}?dataset=${entry.slug}&version=${entry.version}&profile=${entry.default_profile_id}#sample-${sample.sample_id}`}>
+        {t('View teacher run', '查看教师运行')} <Icon name="arrow" size={15} />
+      </a>}
+      {source && <a href={localizePath(`/resource/${source.resourceSlug}/`, lang)}>{t('Skill source', 'Skill 来源')}</a>}
+      {lineage.skill_id && <a href={localizePath(`/skills/${lineage.skill_id}/`, lang)}>{t('Skill report', 'Skill 报告')}</a>}
+    </div>
+    <details>
+      <summary>{t('Structured row and supervision labels', '查看结构化样本与监督标签')} · JSON</summary>
+      <pre tabindex="0">{JSON.stringify({ sample, labels }, null, 2)}</pre>
+    </details>
+  </footer>
+</article>
+
+<style>
+  .example { scroll-margin-top: 84px; background: var(--paper-strong); margin: 18px 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  .example:target { border-color: var(--primary); }
+  header, footer, li { padding: 18px 22px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: .84rem; color: var(--muted); }
+  header code { display: flex; gap: 10px; align-items: center; font-weight: 500; color: var(--ink); }
+  header code::before { content: ''; width: 7px; height: 7px; background: var(--primary); border-radius: 50%; box-shadow: 0 0 0 3px var(--accent-subtle); }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li, footer { border-top: 1px solid var(--line); }
+  li { display: grid; grid-template-columns: minmax(112px, 20%) minmax(0, 1fr); gap: 12px; }
+  .role, small { color: var(--muted); font-size: .82rem; }
+  small { display: block; margin-top: 8px; }
+  p { margin: 8px 0 0; white-space: pre-wrap; font-size: .93rem; }
+  .call + .call { margin-top: 18px; }
+  .badge { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--cream); font-size: .76rem; color: var(--muted); }
+  .learning { color: var(--ink); border-color: var(--line-hover); background: var(--control); box-shadow: var(--control-edge); }
+  .learning::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin: 0 6px 2px 0; background: var(--primary); }
+  .reply { margin-top: 12px; padding-left: 14px; border-left: 1px solid var(--line-hover); }
+  .reply p { margin-top: 3px; color: var(--muted); }
+  strong, .links, .links a { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .links { gap: 18px; }
+  .links a, summary { min-height: 44px; padding: 10px 0; font-size: .85rem; text-decoration-color: var(--line-hover); }
+  details { border-top: 1px solid var(--line); }
+  summary { cursor: pointer; }
+  pre { max-height: 28rem; margin: 8px 0; padding: 12px; font-size: .8rem; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: auto; }
+  @media (max-width: 640px) {
+    header, footer, li { padding: 14px; }
+    li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .links { gap: 0 12px; }
+  }
+</style>

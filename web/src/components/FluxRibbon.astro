@@ -1,0 +1,39 @@
+---
+import { ribbon } from '../lib/ribbon.mjs';
+---
+<div class="ribbon" aria-hidden="true">
+  <svg viewBox="0 0 1440 690" preserveAspectRatio="none" fill="none">
+    <defs>
+      <linearGradient id="thread">
+        <stop stop-color="var(--thread)" />
+        <stop offset="24%" stop-color="var(--thread)" stop-opacity=".08" />
+        <stop offset="45%" stop-color="var(--thread)" stop-opacity="0" />
+        <stop offset="57%" stop-color="var(--thread)" stop-opacity=".12" />
+        <stop offset="67%" stop-color="var(--thread)" stop-opacity=".55" />
+        <stop offset="80%" stop-color="var(--thread)" />
+        <stop offset="90%" stop-color="var(--thread2)" />
+        <stop offset="100%" stop-color="var(--thread)" stop-opacity=".5" />
+      </linearGradient>
+    </defs>
+    <g stroke="url(#thread)" stroke-width=".72">{ribbon.map(({ d, opacity }) => <path d={d} opacity={opacity} />)}</g>
+  </svg>
+</div>
+<style>
+  .ribbon { position: absolute; z-index: -1; inset: 0 0 auto; height: 655px; pointer-events: none; overflow: hidden; }
+  svg { display: block; width: 100%; max-width: none; height: 100%; opacity: .74; }
+  .ribbon::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 38% 26% at 90% 50%, var(--veil), transparent 92%); }
+  @media (max-width: 990px) { svg { transform: translateY(3%); } }
+  @media (max-width: 815px) {
+    .ribbon { height: 520px; }
+    svg { transform: translateY(6%); }
+  }
+  @media (max-width: 720px) {
+    .ribbon { height: 460px; }
+    .ribbon::before { display: none; }
+    svg { width: 117%; transform: translateY(29%); opacity: .6; }
+  }
+  @media (max-width: 560px) {
+    .ribbon { top: auto; bottom: -68px; height: 315px; }
+    svg { width: 192%; transform: translate(-36%,53%) scaleY(.74); transform-origin: top left; opacity: .82; }
+  }
+</style>

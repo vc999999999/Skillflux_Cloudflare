@@ -1,0 +1,63 @@
+---
+import type { TrainingProfile, TrainingRelease } from '../lib/training-schema';
+import type { Language } from '../lib/i18n';
+import { fileUrl, localLink } from '../lib/training-markdown';
+type Props = { profile: TrainingProfile; release: TrainingRelease; lang: Language };
+const { profile, release, lang } = Astro.props;
+const { config, recipe, report, profile_id } = profile;
+const { commands } = config;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const link = (path: string) => localLink(fileUrl(release, path));
+const measured = (value: number | null, unit: string) => value === null ? t('Unmeasured', '未实测') : `${value} ${unit}`;
+const steps = [
+  [t('Prepare data and inspect labels', '准备数据并检查标签'), commands.prepare],
+  [t('Evaluate the base model', '评测基座模型'), commands.evaluate_base],
+  [t('Fine-tune and save the adapter', '微调并保存适配器'), commands.train],
+  [t('Reload and repeat the public self-test', '重新加载并重复公开自测'), commands.reload_and_test],
+];
+---
+<div data-profile-section={profile_id} hidden={profile_id !== release.entry.default_profile_id}>
+  <p>{profile.base_model} <code>@{profile.revision}</code> · {profile.method} · <a href={link(profile.profile_path)}>{profile_id}</a></p>
+  <dl>
+    <div><dt>{t('Hardware', '所需硬件')}</dt><dd>{config.hardware}</dd></div>
+    <div><dt>{t('Tested environment', '实测环境')}</dt><dd>{config.environment}</dd></div>
+    <div><dt>{t('VRAM · time · cost', '显存 · 用时 · 费用')}</dt><dd>{measured(config.vram_gb, 'GB')} · {measured(config.duration_minutes, t('min', '分钟'))} · {measured(config.cost_usd, t('USD', '美元'))}</dd></div>
+    {config.unknown_reason && <div><dt>{t('Measurement gaps', '未实测原因')}</dt><dd>{config.unknown_reason[lang]}</dd></div>}
+    <div><dt>{t('Tokenizer · template', '分词器 · 模板')}</dt><dd>{config.tokenizer} · {config.chat_template}</dd></div>
+    <div><dt>{t('Context · tool protocol', '上下文限制 · 工具协议')}</dt><dd>{config.context_limit.toLocaleString(lang)} tokens · {config.tool_protocol}</dd></div>
+    <div><dt>{t('Dependencies', '配置依赖')}</dt><dd>{config.dependencies.join(' · ') || '—'} · <a href={link(`profiles/${profile_id}/requirements.lock`)}>requirements.lock</a></dd></div>
+    <div><dt>{t('Parameters', '参数')} · <a href={link(profile.recipe_path)}>recipe.yaml</a></dt><dd>{Object.entries(recipe.parameters).map(([key, value]) => `${key}=${value}`).join(' · ')}</dd></div>
+    {profile.canTrain && <div><dt>{t('Local output', '本地输出位置')}</dt><dd><code>{config.output_path}</code></dd></div>}
+  </dl>
+  {profile.canTrain ? <>
+    <p>{t('Start with a free compatibility check. Confirm access to this exact trainable model revision, compare hardware, pin dependencies and verify signatures, permissions and hashes. Inspect the scripts in an isolated environment.', '先免费预检。确认可使用并训练这个基座修订，核对硬件、锁定依赖，复核签名、授权和文件摘要。在隔离环境检查脚本。')}</p>
+    <p>{t('Obtain permission before running code or uploading anything. Set time and spending limits before paid work. Follow the signed instructions for this profile.', '执行代码或上传前先取得授权。付费前确认时长和金额上限，按该配置的签署说明运行。')} <a href={link('README.md')}>README.md</a></p>
+    <ol>
+      {steps.map(([caption, command]) => <li>{caption}<pre tabindex="0"><code>{command}</code></pre></li>)}
+    </ol>
+    <p>{t('Use the same tools and public tasks before and after training, without the original Skill. Report failures, costs and output location. The adapter is produced locally.', '训练前后都不加载原 Skill，使用相同工具和公开自测题。记录失败案例、费用和产物位置。适配器由本地训练生成。')}</p>
+  </> : <p>{t('No fine-tuning instructions are available for this profile. Review the report or choose another profile.', '本配置不提供微调指令，可查看报告或选择其他配置。')} <a href={link(profile.report_path)}>{t('View report', '查看报告')}</a></p>}
+  <h3>{t('Public self-test', '公开自测')}</h3>
+  <p>{report.self_tested ? t('The publisher completed the public self-test.', '发布方已执行公开自测。') : t('The publisher has no verified public self-test.', '发布方暂无已验证的公开自测。')}
+    {' '}{t('This checks whether the environment works. Only independent holdouts can establish transfer.', '公开自测用于检查运行环境。只有独立留出评测能支持迁移结论。')}</p>
+  {report.evaluation_scope === 'public_self_test' && report.metrics && <p>
+    {t('Before training', '训练前')} {report.metrics.before_passed}/{report.metrics.attempts} · {t('After training', '训练后')} {report.metrics.after_passed}/{report.metrics.attempts} · {t('Ungraded', '未评分')} {report.metrics.ungraded}
+  </p>}
+</div>
+<style>
+  p, dl, ol { font-size: .92rem; }
+  p { color: var(--muted); margin: 10px 0; }
+  dl { margin: 20px 0 24px; padding: 8px 20px; background: var(--panel); border-radius: var(--radius-lg); border: 1px solid var(--panel-line); line-height: 1.65; }
+  dl div { display: grid; gap: 12px; grid-template-columns: minmax(180px, 29%) minmax(0, 1fr); padding: 10px 0; }
+  dl div + div { border-top: 1px solid var(--line); }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  ol { padding-left: 24px; margin-top: 22px; }
+  li { padding-left: 6px; }
+  li::marker { color: var(--faint); font: 500 .82rem var(--font-mono); }
+  pre { margin: 8px 0 20px; overflow: auto; background: var(--input); color: var(--ink); border: 1px solid var(--panel-line); padding: 14px 16px; border-radius: var(--radius-md); font-size: .82rem; line-height: 1.7; }
+  pre code { color: inherit; }
+  a { color: var(--ink); text-decoration-color: var(--line-hover); }
+  h3 { margin: 20px 0 0; font-size: 1.08rem; }
+  @media (max-width: 560px) { dl { padding: 6px 14px; } dl div { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+</style>

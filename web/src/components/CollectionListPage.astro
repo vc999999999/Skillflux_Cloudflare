@@ -3,7 +3,7 @@ import { SITE } from "../config";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHeader from "./PageHeader.astro";
 import { absoluteUrl, type Site } from "../lib/content";
-import { DEFAULT_LANGUAGE, getPageCopy, localizePath, type Language } from "../lib/i18n";
+import { DEFAULT_LANGUAGE, getPageCopy, getSiteCopy, localizePath, type Language } from "../lib/i18n";
 import ResourceTable from "./ResourceTable.astro";
 
 type Crumb = { label: string; href?: string };
@@ -61,7 +61,7 @@ const jsonLd = [
       itemListElement: sites.map((site, index) => ({
         "@type": "ListItem",
         position: index + 1,
-        name: site.name,
+        name: getSiteCopy(site, lang).name,
         url: absoluteUrl(localizePath(`/resource/${site.resourceSlug}/`, lang))
       }))
     }
@@ -81,24 +81,16 @@ const jsonLd = [
 
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={canonicalPath} jsonLd={jsonLd} noindex={noindex}>
   <main id="main-content" class="page-shell">
-    <PageHeader title={heading} eyebrow={eyebrow} lede={lede} breadcrumb={breadcrumbItems} breadcrumbLabel={copy.breadcrumb.home}>
+    <PageHeader title={heading} eyebrow={eyebrow} lede={lede} breadcrumb={breadcrumbItems} breadcrumbLabel={lang === 'zh' ? '面包屑导航' : 'Breadcrumb'}>
       <aside slot="aside" class="page-meta-panel">
         <strong>{sites.length}</strong>
         <span>{metaText}</span>
       </aside>
     </PageHeader>
 
-    <ResourceTable sites={sites} heading={heading} lang={lang} />
-
-    <section class="prose-block">
-      <h2>{lang === 'zh' ? '继续选型' : 'Continue your comparison'}</h2>
-      <p>{lang === 'zh' ? '把分类中的来源与实际任务对应起来，再回到原始项目检查说明。' : 'Match these sources to a concrete task, then review the original project instructions.'}</p>
-      <ul>
-        <li><a href={localizePath('/scenarios/choose-a-source/', lang)}>{lang === 'zh' ? '如何发现合适的 Skill' : 'Find the right skill for your task'}</a></li>
-        <li><a href={localizePath('/guides/choosing-a-skill-source/', lang)}>{lang === 'zh' ? '比较官方来源、市场与仓库' : 'Compare vendor sources, marketplaces and repositories'}</a></li>
-        <li><a href={localizePath('/directory/?recommended=yes', lang)}>{lang === 'zh' ? '浏览有入选理由的编辑推荐' : 'Browse recommendations with selection notes'}</a></li>
-      </ul>
-    </section>
-
+    {sites.length > 0 ? <ResourceTable sites={sites} heading={heading} lang={lang} /> : (
+      <p class="content-disclosure">{lang === 'zh' ? '这个分类暂无公开来源。' : 'No public sources in this category yet.'}</p>
+    )}
+    <a class="button secondary" href={localizePath('/directory/', lang)}>{lang === 'zh' ? '浏览全部 Skill 来源' : 'Browse all Skill sources'}</a>
   </main>
 </BaseLayout>

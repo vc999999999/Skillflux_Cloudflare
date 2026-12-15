@@ -45,6 +45,7 @@ const zhAlternate = absoluteUrl(getAlternateLanguagePath(Astro.url.pathname, "zh
 const enAlternate = absoluteUrl(getAlternateLanguagePath(Astro.url.pathname, "en"));
 const ogImage = absoluteUrl("/og.png");
 const analyticsEnabled = !import.meta.env.DEV && !noindex && Boolean(SITE.cfBeaconToken);
+const bilingual = !noindex || /^\/(?:zh\/)?(?:traces|datasets)\//.test(canonicalPath);
 const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "Organization",
@@ -58,9 +59,19 @@ const organizationJsonLd = {
 ---
 
 <!doctype html>
-<html lang={copy.htmlLang}>
+<html lang={copy.htmlLang} data-theme="light">
   <head>
     <meta charset="utf-8" />
+    <meta name="theme-color" content="#fdfdfc" />
+    <script is:inline>
+      // Apply the saved palette before first paint, even on a cached static page.
+      try {
+        if (localStorage.getItem('skillflux-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark';
+          document.querySelector('meta[name="theme-color"]').content = '#0c0c0e';
+        }
+      } catch { /* Storage may be blocked. Keep the default light theme. */ }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={pageDescription} />
@@ -73,7 +84,7 @@ const organizationJsonLd = {
     {SITE.verification.so360 && <meta name="360-site-verification" content={SITE.verification.so360} />}
     {SITE.verification.shenma && <meta name="shenma-site-verification" content={SITE.verification.shenma} />}
     <link rel="canonical" href={canonical} />
-    {!noindex && <>
+    {bilingual && <>
       {alternateLanguages.includes("en") && <link rel="alternate" hreflang="en" href={enAlternate} />}
       {alternateLanguages.includes("zh") && <link rel="alternate" hreflang="zh-CN" href={zhAlternate} />}
       <link rel="alternate" hreflang="x-default" href={alternateLanguages.includes("en") ? enAlternate : zhAlternate} />
@@ -109,11 +120,15 @@ const organizationJsonLd = {
   </head>
   <body class={pageClass}>
     <a class="skip-link" href="#main-content">{lang === 'zh' ? '跳转到正文' : 'Skip to content'}</a>
-    <Header lang={lang} currentPath={Astro.url.pathname} showLanguage={!noindex && alternateLanguages.length > 1} />
+    <Header lang={lang} currentPath={Astro.url.pathname} showLanguage={bilingual && alternateLanguages.length > 1} />
     <slot />
     <Footer lang={lang} />
     <p class="copy-feedback" data-copy-feedback role="status" aria-live="polite" hidden></p>
     <script>
+      import { updateClientRobots } from '../lib/indexing';
+      updateClientRobots();
+      document.addEventListener('skillflux:filters', updateClientRobots);
+      window.addEventListener('popstate', updateClientRobots);
       const feedback = document.querySelector<HTMLElement>('[data-copy-feedback]');
       let feedbackTimer: ReturnType<typeof setTimeout>;
       document.addEventListener('click', async (event) => {
