@@ -1,4 +1,5 @@
 ---
+import Icon from "./Icon.astro";
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from './PageHeader.astro';
 import { localizePath, type Language } from '../lib/i18n';
@@ -7,8 +8,12 @@ const zh = lang === 'zh';
 ---
 <BaseLayout lang={lang} title={zh ? '没有找到这个页面' : 'Page not found'} noindex={true}>
   <main id="main-content" class="page-shell not-found">
-    <PageHeader title={zh ? '这个地址没有对应的页面。' : 'There is no page at this address.'} eyebrow="404" lede={zh ? '地址可能有误，或这个页面已经下线。可以从黄页目录或指南重新开始。' : 'The address may be wrong, or the page has been retired. Start again from the directory or the guides.'} />
-    <div><a class="button primary" href={localizePath('/directory/', lang)}>{zh ? '浏览 Skill 黄页' : 'Browse source directory'}</a><a class="button secondary" href={localizePath('/guides/', lang)}>{zh ? '查看指南' : 'Read guides'}</a><a href={localizePath('/', lang)}>{zh ? '返回首页' : 'Back home'}</a></div>
+    <PageHeader title={zh ? '没有找到这个页面' : 'Page not found'} eyebrow="404" lede={zh ? '地址可能有误，或页面已下线。请从以下入口继续浏览。' : 'The address may be incorrect or the page may have been removed. Choose where to go next.'} />
+    <div>
+      <a class="button primary" href={localizePath('/data/', lang)}><Icon name="database" size={17} />{zh ? '训练数据' : 'Training data'}</a>
+      <a class="button secondary" href={localizePath('/explorer/', lang)}><Icon name="activity" size={17} />{zh ? '运行证据' : 'Run evidence'}</a>
+      <a class="button secondary" href={localizePath('/directory/', lang)}><Icon name="globe" size={17} />{zh ? 'Skill 来源黄页' : 'Skill source directory'}</a>
+    </div>
   </main>
 </BaseLayout>
 <style>

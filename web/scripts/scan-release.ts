@@ -3,6 +3,9 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateCatalog } from '../src/lib/content';
 import { DEFAULT_RELEASE_DIR, loadReleaseBundle, validateReleaseBundle } from '../src/lib/releases';
+import { getTrainingCatalog } from '../src/lib/training-catalog';
+import { trainingCroissant } from '../src/lib/croissant';
+import { createHash } from 'node:crypto';
 
 export interface ScanIssue {
   severity: 'error' | 'warning';
@@ -30,7 +33,8 @@ const LOCAL_PATH_PATTERNS: Array<{ rule: string; regex: RegExp }> = [
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const ALLOWED_EMAIL_DOMAINS = new Set(['skillflux.app', 'skillflux.example', 'example.com', 'example.org']);
 
-const TEXT_EXTENSIONS = new Set(['.json', '.jsonl', '.md', '.txt', '.xml', '.csv', '.html', '.js', '.mjs', '.css']);
+// Include extensionless licences, deployment rules and unrecognised text formats.
+const BINARY_EXTENSIONS = new Set(['.png', '.woff2', '.sig']);
 
 function walkAllFiles(dir: string, base = dir): string[] {
   if (!existsSync(dir)) return [];
@@ -45,12 +49,15 @@ function walkAllFiles(dir: string, base = dir): string[] {
 
 export function scanTextContent(file: string, text: string): ScanIssue[] {
   const issues: ScanIssue[] = [];
+  if (/private[_-]?holdout|hidden[_-]?(?:task|test|answer)|restricted[_-]?skill|original[_-]?skill[_-]?body/i.test(text)) {
+    issues.push({ severity: 'error', rule: 'restricted-content', file, detail: 'Restricted evaluation or source marker detected' });
+  }
 
   for (const { rule, regex } of SECRET_PATTERNS) {
     regex.lastIndex = 0;
     const match = regex.exec(text);
     if (match) {
-      issues.push({ severity: 'error', rule, file, detail: `Potential secret detected (${match[0].slice(0, 12)}...)` });
+      issues.push({ severity: 'error', rule, file, detail: 'Potential secret detected' });
     }
   }
 
@@ -58,7 +65,7 @@ export function scanTextContent(file: string, text: string): ScanIssue[] {
     regex.lastIndex = 0;
     const match = regex.exec(text);
     if (match) {
-      issues.push({ severity: 'error', rule, file, detail: `Local filesystem path leaked: ${match[0]}` });
+      issues.push({ severity: 'error', rule, file, detail: 'Local filesystem path leaked' });
     }
   }
 
@@ -67,7 +74,7 @@ export function scanTextContent(file: string, text: string): ScanIssue[] {
     const email = match[0].toLowerCase();
     const domain = email.split('@')[1] ?? '';
     if (!ALLOWED_EMAIL_DOMAINS.has(domain)) {
-      issues.push({ severity: 'error', rule: 'email-leak', file, detail: `Non-public email address detected: ${email}` });
+      issues.push({ severity: 'error', rule: 'email-leak', file, detail: 'Non-public email address detected' });
     }
   }
 
@@ -97,7 +104,7 @@ export function scanReleaseDirectory(releaseDir = DEFAULT_RELEASE_DIR, distDir?:
       severity: 'warning',
       rule: 'demo-data-mode',
       file: 'release.json',
-      detail: 'Release is marked data_mode="demo" (fixture data active; replace via release:import before production launch).',
+      detail: 'Synthetic v1 examples are for format reference only.',
     });
   }
 
@@ -105,23 +112,57 @@ export function scanReleaseDirectory(releaseDir = DEFAULT_RELEASE_DIR, distDir?:
     scannedFiles++;
     const extMatch = relPath.match(/\.[a-z0-9]+$/i);
     const ext = extMatch ? extMatch[0].toLowerCase() : '';
-    if (!TEXT_EXTENSIONS.has(ext)) continue;
+    if (BINARY_EXTENSIONS.has(ext)) continue;
     const content = readFileSync(join(releaseDir, relPath), 'utf8');
     issues.push(...scanTextContent(`releases/current/${relPath}`, content));
   }
 
-  if (distDir && existsSync(distDir)) {
+  const training = getTrainingCatalog();
+  const expected = new Map(training.files.map(f => ['data/' + f.path, Buffer.from(f.bytes)]));
+  for (const release of training.releases) {
+    expected.set(`data/v2/datasets/${release.entry.slug}/${release.entry.version}/croissant.json`,
+      Buffer.from(JSON.stringify(trainingCroissant(release), null, 2) + '\n'));
+  }
+  for (const [path, bytes] of expected) {
+    if (!path.endsWith('.sig')) issues.push(...scanTextContent(path, bytes.toString('utf8')));
+  }
+  if (distDir) {
+    const dataFiles = new Set<string>();
     for (const relPath of walkAllFiles(distDir)) {
+      scannedFiles++;
+      if (relPath.startsWith('data/') && !relPath.endsWith('/index.html') && relPath !== 'data/index.json') dataFiles.add('/' + relPath);
+      if (relPath.startsWith('data/v2/')) {
+        if (!expected.get(relPath)?.equals(readFileSync(join(distDir, relPath)))) {
+          issues.push({ severity: 'error', rule: 'v2-unapproved', file: relPath, detail: 'Unexpected or altered v2 asset' });
+        }
+        expected.delete(relPath);
+      }
       if (relPath.endsWith('.map')) {
         issues.push({ severity: 'error', rule: 'source-map-in-dist', file: `dist/${relPath}`, detail: 'Source maps must not be published in dist/' });
         continue;
       }
       const extMatch = relPath.match(/\.[a-z0-9]+$/i);
       const ext = extMatch ? extMatch[0].toLowerCase() : '';
-      if (!TEXT_EXTENSIONS.has(ext)) continue;
-      scannedFiles++;
+      if (BINARY_EXTENSIONS.has(ext)) continue;
       const content = readFileSync(join(distDir, relPath), 'utf8');
       issues.push(...scanTextContent(`dist/${relPath}`, content));
+      // The original v1 demo catalog includes provenance text about fixtures.
+      if (/lab-(?:excel|tune|load|signing-key|total-run)|Lab\/Student-|release:import|training-ready|replace with production release|正式训练前请替换|["'](?:status|review_status)["']\s*:\s*["']candidate["']/i.test(content)
+        || (ext === '.html' && /演示夹具|Demo Fixture Mode/i.test(content))) {
+        issues.push({ severity: 'error', rule: 'internal-content', file: relPath, detail: 'Test, candidate or maintainer-only content' });
+      }
+    }
+    for (const path of expected.keys()) issues.push({ severity: 'error', rule: 'v2-missing', file: path, detail: 'Missing v2 asset' });
+    const index = join(distDir, 'data/index.json');
+    if (!existsSync(index)) issues.push({ severity: 'error', rule: 'index-missing', file: 'data/index.json', detail: 'Build output required' });
+    else {
+      for (const file of JSON.parse(readFileSync(index, 'utf8')).files) {
+        const raw = dataFiles.delete(file.path) ? readFileSync(join(distDir, file.path)) : null;
+        if (!raw || raw.length !== file.bytes || createHash('sha256').update(raw).digest('hex') !== file.sha256) {
+          issues.push({ severity: 'error', rule: 'invalid-index-entry', file: file.path, detail: 'Missing, duplicate or corrupt asset' });
+        }
+      }
+      for (const path of dataFiles) issues.push({ severity: 'error', rule: 'unindexed-asset', file: path, detail: 'File absent from data/index.json' });
     }
   }
 

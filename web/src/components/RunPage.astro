@@ -1,4 +1,5 @@
 ---
+import Icon from './Icon.astro';
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHeader from "./PageHeader.astro";
 import type { RunRecord } from "@skillflux/bench/schema";
@@ -67,7 +68,7 @@ const jsonLd = run ? [{
           <div><dt>{t("Window", "运行时间")}</dt><dd>{run.startedAt.slice(0, 16)} → {run.finishedAt.slice(0, 16)} UTC</dd></div>
           {run.supersedes && <div><dt>{t("Supersedes", "取代")}</dt><dd><a href={localizePath(`/runs/${run.supersedes}/`, lang)}>{run.supersedes}</a></dd></div>}
         </dl>
-        <ul class="plain-list"><li><a href={`/data/runs/${run.runId}.json`}>{`/data/runs/${run.runId}.json`}</a></li>{run.artifacts.transcriptsUrl && <li><a href={run.artifacts.transcriptsUrl} rel="noopener noreferrer">{t("Transcripts", "原始转录")} ↗</a></li>}</ul>
+        <ul class="plain-list"><li><a href={`/data/runs/${run.runId}.json`}>{`/data/runs/${run.runId}.json`}</a></li>{run.artifacts.transcriptsUrl && <li><a href={run.artifacts.transcriptsUrl} rel="noopener noreferrer">{t("Transcripts", "原始转录")} <Icon name="external" size={15} /></a></li>}</ul>
         </div></aside>
       </div>
     ) : runs.length ? (

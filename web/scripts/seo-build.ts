@@ -19,10 +19,10 @@ export type BuiltPage = {
   issues: string[];
 };
 
-export const SITEMAP_GROUPS = ['skills', 'data', 'resources', 'comparisons', 'guides', 'agents', 'static', 'tags'] as const;
+export const SITEMAP_GROUPS = ['skills', 'data', 'resources', 'guides', 'agents', 'static', 'tags'] as const;
 type SitemapGroup = typeof SITEMAP_GROUPS[number];
 type SitemapFiles = Record<string, string>;
-const RESOURCE_SECTIONS = ['best-for', 'use-cases', 'notes', 'limitations', 'alternatives'];
+const RESOURCE_SECTIONS = ['overview', 'limitations', 'evidence'];
 const RESOURCE_FIELDS = ['resource-type', 'source-type', 'source-url'];
 // A report is citable only if it states its finding up front, names its method and says how to cite it.
 const REPORT_FIELDS = ['key-finding', 'methodology-link', 'how-to-cite'];
@@ -102,7 +102,7 @@ export function inspectHtml(file: string, html: string): BuiltPage {
     if (!language) issues.push('HTML language required');
     if (invalidDate) issues.push('invalid JSON-LD dateModified');
     if (/^\/(?:zh\/)?404(?:\.html|\/|$)/.test(path)) issues.push('error page must be noindex');
-    const detail = /^\/(?:zh\/)?(?:resource|guides|skills|compare|alternatives|best|traces)\/[^/]+\/$/.test(path)
+    const detail = /^\/(?:zh\/)?(?:resource|guides|skills|traces)\/[^/]+\/$/.test(path)
       || /^\/(?:zh\/)?datasets\/[^/]+\/[^/]+\/$/.test(path);
     if (detail && !schemas.some(value => schemaHasType(value, 'BreadcrumbList'))) issues.push('detail page requires BreadcrumbList JSON-LD');
     if (/^\/(?:zh\/)?guides\/[^/]+\/$/.test(path) && !schemas.some(value => schemaHasType(value, 'Article'))) issues.push('guide requires Article JSON-LD');
@@ -124,7 +124,13 @@ export function inspectHtml(file: string, html: string): BuiltPage {
       if (!schemas.some(value => schemaHasType(value, 'TechArticle'))) issues.push('skill report requires TechArticle JSON-LD');
       if (!mainElements.some(node => node.name === 'time' && attribute(node, 'datetime'))) issues.push('skill report requires a <time datetime> date');
     }
-    if (/^\/(?:zh\/)?(?:data|runs\/[^/]+|datasets\/[^/]+\/[^/]+)\/$/.test(path) && !schemas.some(value => schemaHasType(value, 'Dataset') && value.license && Array.isArray(value.distribution) && value.distribution.length > 0)) {
+    const isCatalog = /^\/(?:zh\/)?data\/$/.test(path);
+    const isDataset = /^\/(?:zh\/)?(?:runs\/[^/]+|datasets\/[^/]+\/[^/]+)\/$/.test(path);
+    const datasets = schemas.filter(value => schemaHasType(value, 'Dataset'));
+    if (isCatalog && !datasets.length && !schemas.some(value => schemaHasType(value, 'CollectionPage'))) {
+      issues.push('data catalog requires CollectionPage or Dataset JSON-LD');
+    }
+    if ((isDataset && !datasets.length) || ((isDataset || isCatalog) && datasets.some(value => !value.license || !Array.isArray(value.distribution) || !value.distribution.length))) {
       issues.push('dataset page requires Dataset JSON-LD with license and distribution');
     }
     if (/^\/(?:zh\/)?tag\/[^/]+\/$/.test(path)) {
@@ -194,7 +200,6 @@ function groupFor(path: string): SitemapGroup {
   if (base.startsWith('/skills/')) return 'skills';
   if (/^\/(data|methodology|benchmarks|runs|explorer|traces|datasets)\//.test(base)) return 'data';
   if (base.startsWith('/resource/')) return 'resources';
-  if (/^\/(compare|alternatives|best)\//.test(base)) return 'comparisons';
   if (/^\/(guides|insights)\/[^/]+\/$/.test(base)) return 'guides';
   if (base.startsWith('/agents/')) return 'agents';
   if (base.startsWith('/tag/')) return 'tags';
@@ -298,6 +303,7 @@ export async function finalizeBuild(outDir: string): Promise<void> {
   const { buildDeployment } = await import('./build-deployment');
   await buildDeployment(outDir);
   const budget = await collectBudgetReport(outDir);
+  if (budget.totalFiles > 20_000 || budget.maxFileBytes > 25 * 1024 ** 2) throw new Error('Static build exceeds the Cloudflare asset budget');
   const fmtKb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
   process.stdout.write(
     `SEO verified ${result.indexable} indexable pages across ${result.pages} HTML files; generated canonical sitemaps and deployment rules.\n` +

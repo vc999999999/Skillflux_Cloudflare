@@ -44,8 +44,8 @@ export function renderGonePage(): string {
     '<meta name="robots" content="noindex, follow"><title>Gone · SkillFlux</title></head>',
     '<body style="font:16px/1.6 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem">',
     '<h1>This page has been retired.</h1>',
-    '<p>SkillFlux no longer distributes or installs skills, so the installer, release and package pages were removed.</p>',
-    '<p><a href="/directory/">Browse the directory</a> · <a href="/">Home</a></p>',
+    '<p>Find training data, check run evidence or visit the original Skill sources.</p>',
+    '<p><a href="/data/">Training data</a> · <a href="/explorer/">Run evidence</a> · <a href="/directory/">Skill directory</a></p>',
     '</body></html>'
   ].join('');
 }

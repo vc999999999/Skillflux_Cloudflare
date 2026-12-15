@@ -257,6 +257,7 @@ export function traceMarkdown(
   const timeline = buildTimelinePairs(events);
   const lines = [
     `# Trace ${trace.trace_id}: ${trace.task.title}`,
+    dataMode === 'demo' || trace.task.synthetic ? '> Synthetic example. Do not infer model performance or select it for training.' : '> Historical teacher execution. No student training claim.',
     '',
     `> data_mode: ${dataMode} | execution: ${trace.execution} | verification: ${trace.verification.verdict} | arm: ${trace.arm} | skill.usage: ${trace.skill.usage}`,
     '',
@@ -302,7 +303,12 @@ export function traceMarkdown(
     ...datasets.map(ds => `- Dataset: ${ds.slug}@${ds.version} (${ds.status}) — ${absoluteUrl(`/datasets/${ds.slug}/${ds.version}/`)}`),
     '',
   ];
-  return lines.join('\n');
+  // A Markdown viewer must not interpret raw HTML or images from tool results.
+  return lines.map(escapeRecord).join('\n');
+}
+
+function escapeRecord(line: string) {
+  return line.replace(/[\r\n]+/g, ' ').replaceAll('<', '&lt;').replaceAll('![', '\\![');
 }
 
 export function datasetVersionMarkdown(
@@ -311,11 +317,16 @@ export function datasetVersionMarkdown(
   dataMode: ReleaseMode
 ): string {
   const versionUrl = absoluteUrl(`/datasets/${dataset.slug}/${dataset.version}/`);
+  if (dataset.status === 'withdrawn') {
+    return [`# Withdrawn · ${dataset.slug}@${dataset.version}`, dataset.withdrawn_reason ?? 'Distribution stopped.', versionUrl].map(escapeRecord).join('\n');
+  }
+  const demo = dataMode === 'demo';
   const croissantUrl = absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/croissant.json`);
   return [
     `# ${dataset.title} (${dataset.slug} v${dataset.version})`,
+    dataMode === 'demo' ? '> Synthetic format example only. Never use this release to select training data or predict performance.' : '> Historical v1 record. Excluded from v2 training selection.',
     '',
-    `> ${dataset.description}`,
+    demo ? '> Historical teacher actions and feedback. No verified student training profile or supervision labels.' : `> ${dataset.description}`,
     '',
     `- data_mode: ${dataMode}`,
     `- Status: ${dataset.status}`,
@@ -324,30 +335,26 @@ export function datasetVersionMarkdown(
     `- License: ${dataset.license_name ?? dataset.license} (${dataset.license})`,
     `- Sample count: ${dataset.sample_count}`,
     `- Dedup policy: ${dataset.dedup_policy}`,
-    `- Filter rules: ${dataset.filter_rules}`,
+    demo ? '- Includes synthetic examples and may contain failures.' : `- Filter rules: ${dataset.filter_rules}`,
     '',
-    '## Allowed Uses',
+    '## License permissions · separate from training eligibility',
     '',
-    ...dataset.allowed_uses.map(u => `- ${u.use}: ${u.allowed ? 'ALLOWED' : 'NOT ALLOWED'}${u.note ? ` (${u.note})` : ''}`),
+    ...dataset.allowed_uses.map(u => `- ${u.use}: ${u.allowed ? 'ALLOWED' : 'NOT ALLOWED'}${demo && u.use === 'fine_tuning' ? ' (format reference only)' : u.note ? ` (${u.note})` : ''}`),
     '',
     '## Known Biases',
     '',
-    ...bullet(dataset.known_biases),
+    ...bullet(demo ? ['Synthetic tasks only. Do not extrapolate to production.'] : dataset.known_biases),
     '',
     '## Files & Machine Endpoints',
     '',
     `- Data Card (HTML): ${versionUrl}`,
-    ...(dataset.status !== 'withdrawn'
-      ? [
-          `- Croissant 1.0 JSON-LD: ${croissantUrl}`,
-          `- Lineage members (JSONL): ${absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/members.jsonl`)}`,
-          ...dataset.files.filter(f => f.authorized !== false).map(f => `- Download (${f.format}, ${f.bytes} bytes, sha256=${f.sha256}): ${absoluteUrl(f.url)}`),
-        ]
-      : [`- Withdrawn: ${dataset.withdrawn_reason ?? 'Dataset withdrawn; downloadable files removed.'}`]),
+    `- Croissant 1.0 JSON-LD: ${croissantUrl}`,
+    `- Lineage members (JSONL): ${absoluteUrl(`/data/v1/datasets/${dataset.slug}/${dataset.version}/members.jsonl`)}`,
+    ...dataset.files.filter(f => f.authorized !== false).map(f => `- Download (${f.format}, ${f.bytes} bytes, sha256=${f.sha256}): ${absoluteUrl(f.url)}`),
     '',
     '## Sample-to-Trace Lineage (first 20)',
     '',
     ...members.slice(0, 20).map(m => `- ${m.sample_id} -> ${m.trace_id} (${absoluteUrl(`/traces/${m.trace_id}/`)})`),
     '',
-  ].join('\n');
+  ].map(escapeRecord).join('\n');
 }

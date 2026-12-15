@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { ZodError } from 'zod';
 import type { Site } from './content';
 import {
   DatasetsCatalogSchema,
@@ -120,19 +121,30 @@ export function sha256Text(content: string | Uint8Array): string {
   return createHash('sha256').update(content).digest('hex');
 }
 
+// Native JSON and schema errors may embed fragments of unreleased records.
+function parseReleaseJson<T>(content: string, label: string, parse: (value: unknown) => T): T {
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    throw new Error(label + ': invalid JSON');
+  }
+  try {
+    return parse(value);
+  } catch (error) {
+    const issue = error instanceof ZodError ? error.issues[0] : undefined;
+    const field = issue?.path.map(key => /^[a-z0-9_]+$/.test(String(key)) ? key : '?').join('.');
+    throw new Error(label + ': invalid record' + (field ? ' at ' + field : ''));
+  }
+}
+
 export function parseJsonl<T>(content: string, parseLine: (raw: unknown, line: number) => T, label: string): T[] {
   const lines = content.split(/\r?\n/);
   const items: T[] = [];
   for (let idx = 0; idx < lines.length; idx++) {
     const trimmed = lines[idx]!.trim();
     if (!trimmed) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch (err) {
-      throw new Error(`${label}:${idx + 1}: invalid JSON (${(err as Error).message})`);
-    }
-    items.push(parseLine(parsed, idx + 1));
+    items.push(parseReleaseJson(trimmed, label + ':' + (idx + 1), raw => parseLine(raw, idx + 1)));
   }
   return items;
 }
@@ -179,9 +191,9 @@ export function loadReleaseBundle(releaseDir = resolveDefaultReleaseDir()): Rele
   }
   const manifestPath = join(releaseDir, 'release.json');
   if (!existsSync(manifestPath)) {
-    throw new Error(`Missing release.json in ${releaseDir}`);
+    throw new Error('Missing release.json');
   }
-  const manifest = ReleaseManifestSchema.parse(JSON.parse(readFileSync(manifestPath, 'utf8')));
+  const manifest = parseReleaseJson(readFileSync(manifestPath, 'utf8'), 'release.json', raw => ReleaseManifestSchema.parse(raw));
 
   const tracesPath = join(releaseDir, 'traces.jsonl');
   const traces = existsSync(tracesPath)
@@ -204,7 +216,7 @@ export function loadReleaseBundle(releaseDir = resolveDefaultReleaseDir()): Rele
 
   const datasetsPath = join(releaseDir, 'datasets.json');
   const datasetsCatalog = existsSync(datasetsPath)
-    ? DatasetsCatalogSchema.parse(JSON.parse(readFileSync(datasetsPath, 'utf8')))
+    ? parseReleaseJson(readFileSync(datasetsPath, 'utf8'), 'datasets.json', raw => DatasetsCatalogSchema.parse(raw))
     : { schema_version: 1 as const, datasets: [] };
 
   const membersByDataset = new Map<string, MemberRow[]>();
@@ -212,6 +224,7 @@ export function loadReleaseBundle(releaseDir = resolveDefaultReleaseDir()): Rele
 
   for (const ds of datasetsCatalog.datasets) {
     const key = datasetKey(ds.slug, ds.version);
+    if (ds.version === '.' || ds.version === '..') throw new Error(`Unsafe dataset version in ${key}`);
     const memberPath = join(releaseDir, 'members', ds.slug, `${ds.version}.jsonl`);
     if (existsSync(memberPath)) {
       const members = parseJsonl(
@@ -431,27 +444,27 @@ export function buildTimelinePairs(events: TraceEvent[]): TimelineEntry[] {
       }
     }
 
-    const payloadText = typeof event.payload.output === 'string'
-      ? event.payload.output
-      : typeof event.payload.text === 'string'
-        ? event.payload.text
-        : null;
-
-    let displayOutput: string | null = null;
-    if (event.visibility === 'redacted') {
-      displayOutput = null;
-    } else if (event.model_visible_output !== undefined) {
-      displayOutput = event.model_visible_output;
-    } else if (event.visibility === 'raw_only') {
-      // Never substitute raw_output when model-visible content is unknown.
-      displayOutput = null;
-    } else {
-      displayOutput = payloadText;
-    }
-
-    const authorizedRawOutput = event.raw_authorized === true && typeof event.raw_output === 'string'
+    // Project once for HTML, Markdown and JSON. Hidden payloads must never
+    // reappear as call arguments or as alternate copies of the raw result.
+    const visible = event.visibility === 'public' || event.visibility === 'model_visible';
+    const rawAllowed = (visible || event.visibility === 'raw_only') && event.raw_authorized === true;
+    const authorizedRawOutput = rawAllowed && typeof event.raw_output === 'string'
       ? event.raw_output
       : null;
+    const payload: TraceEvent['payload'] = visible ? {} : { redacted: true };
+    let displayOutput: string | null = null;
+    if (visible) {
+      const { input, output, text, error, artifact, is_error } = event.payload;
+      const fallback = typeof output === 'string' ? output : typeof text === 'string' ? text : null;
+      displayOutput = event.model_visible_output !== undefined ? event.model_visible_output
+        : fallback === event.raw_output ? null : fallback;
+      if (event.type === 'tool_call' && input !== undefined) payload.input = input;
+      if (typeof output === 'string' && displayOutput?.includes(output)) payload.output = output;
+      if (typeof text === 'string' && displayOutput?.includes(text)) payload.text = text;
+      if (typeof error === 'string' && error !== event.raw_output) payload.error = error;
+      if (typeof artifact === 'string' && artifact !== event.raw_output) payload.artifact = artifact;
+      if (typeof is_error === 'boolean') payload.is_error = is_error;
+    }
 
     const hasVisibleDiff = Boolean(
       authorizedRawOutput !== null && displayOutput !== authorizedRawOutput
@@ -462,7 +475,14 @@ export function buildTimelinePairs(events: TraceEvent[]): TimelineEntry[] {
       || (typeof event.payload.error === 'string' && event.payload.error.length > 0);
 
     return {
-      event,
+      event: {
+        ...event,
+        payload,
+        model_visible_output: displayOutput,
+        raw_authorized: rawAllowed,
+        raw_output: authorizedRawOutput,
+        truncation_note: visible ? event.truncation_note : null,
+      },
       pairStatus,
       pairedSeq,
       pairedToolName,
@@ -656,6 +676,14 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
     }
 
     for (const file of ds.files) {
+      // A valid digest cannot authorize an unrelated URL or another version's file.
+      const name = file.path.split('/').at(-1)!;
+      const expectedUrl = `/data/v1/datasets/${ds.slug}/${ds.version}/${name}`;
+      if (!/^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(name) || !name.endsWith(`.${file.format}`)
+        || file.path !== `downloads/${ds.slug}/${ds.version}/${name}`
+        || (file.url !== expectedUrl && file.url !== `https://skillflux.app${expectedUrl}`)) {
+        blockingErrors.push(`download path or URL mismatch in ${key}`);
+      }
       if (file.authorized === false) {
         unauthorizedFiles.push(file.path);
         blockingErrors.push(`unauthorized dataset file in datasets.json: ${file.path}`);
@@ -681,7 +709,7 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
         if (members.length > 0 && members.length !== samples.length) {
           blockingErrors.push(`members count (${members.length}) disagrees with samples.jsonl (${samples.length}) in ${key}`);
         }
-        const memberSampleIds = new Set(members.map(m => m.sample_id));
+        const memberTraces = new Map(members.map(m => [m.sample_id, m.trace_id]));
         for (const s of samples) {
           if (s.data_mode !== bundle.manifest.data_mode) {
             blockingErrors.push(`sample ${s.sample_id} in ${key} has data_mode="${s.data_mode}" which disagrees with release data_mode="${bundle.manifest.data_mode}"`);
@@ -690,9 +718,9 @@ export function validateReleaseBundle(bundle: ReleaseBundle, validSourceIds: Set
             invalidForeignKeys.push(`sample:${key}:${s.sample_id}->trace:${s.trace_id}`);
             blockingErrors.push(`sample ${s.sample_id} in ${key} references unknown trace_id "${s.trace_id}"`);
           }
-          if (members.length > 0 && !memberSampleIds.has(s.sample_id)) {
+          if (members.length > 0 && memberTraces.get(s.sample_id) !== s.trace_id) {
             invalidForeignKeys.push(`sample:${key}:${s.sample_id}->members`);
-            blockingErrors.push(`sample ${s.sample_id} in ${key} is missing from members/${ds.slug}/${ds.version}.jsonl`);
+            blockingErrors.push(`sample ${s.sample_id} in ${key} has missing or mismatched trace in members/${ds.slug}/${ds.version}.jsonl`);
           }
         }
       }

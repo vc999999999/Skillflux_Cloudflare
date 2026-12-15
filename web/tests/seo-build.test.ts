@@ -26,7 +26,7 @@ const breadcrumb = { '@context': 'https://schema.org', '@type': 'BreadcrumbList'
 function resource(options: Options = {}): BuiltPage {
   return page('/resource/editor/', {
     head: jsonLd([breadcrumb, { '@type': 'WebPage', dateModified: '2026-08-14' }]),
-    body: ['best-for', 'use-cases', 'notes', 'limitations', 'alternatives'].map(section => `<section data-seo-section="${section}"><h2>${section}</h2><p>Independent useful context for the ${section} requirement.</p></section>`).join('')
+    body: ['overview', 'limitations', 'evidence'].map(section => `<section data-seo-section="${section}"><h2>${section}</h2><p>Independent useful context for the ${section} requirement.</p></section>`).join('')
       + '<p data-seo-field="resource-type">Agent skill</p><p data-seo-field="source-type">Official vendor</p><a data-seo-field="source-url" href="https://upstream.example/editor/">Original editor source</a>',
     ...options,
   });
@@ -98,7 +98,7 @@ describe('generated HTML SEO gate', () => {
   });
 
   it('rejects incomplete resources and thin indexable tags while permitting an unfinished noindex resource', () => {
-    expect(() => validatePages([...base(), resource({ body: '<p>No editorial sections here.</p>' })], SITE)).toThrow(/best-for.*\n.*use-cases/s);
+    expect(() => validatePages([...base(), resource({ body: '<p>No editorial sections here.</p>' })], SITE)).toThrow(/overview.*\n.*limitations.*\n.*evidence/s);
     expect(() => validatePages([...base(), page('/resource/draft/', { robots: 'noindex,follow' })], SITE)).not.toThrow();
     expect(() => validatePages([...base(), page('/tag/one/', { body: '<a href="/resource/editor/">Editor</a>' }), resource()], SITE)).toThrow(/at least three resource links/);
   });
@@ -142,7 +142,7 @@ describe('canonical sitemap generation', () => {
   it('carries TechArticle dates into the insight, scenario, and skill sitemaps', () => {
     const articles = [
       { path: '/insights/skill-workflow/', group: 'guides', dateModified: '2026-10-08' },
-      { path: '/scenarios/connect-a-project/', group: 'static', dateModified: '2026-10-09' },
+      { path: '/scenarios/choose-a-source/', group: 'static', dateModified: '2026-10-09' },
       { path: '/skills/grill-me/', group: 'skills', dateModified: '2026-10-10' },
     ];
     const report = '<p data-seo-field="key-finding">Health check recorded 16 passes.</p><time datetime="2026-10-10">2026-10-10</time><a data-seo-field="methodology-link" href="/directory/">Methodology v1</a><section data-seo-field="how-to-cite"><p>SkillFlux (2026-10-10).</p></section>';

@@ -1,41 +1,77 @@
 import { getSites } from './content';
-import { getGuides } from './guides';
 import { getSiteCopy, localizePath, type Language } from './i18n';
-import { scenarios } from './scenarios';
 import { getIndexableSkillViews } from './skills';
-import { bestTopics, comparePairs } from './source-compare';
+import { getReleaseBundle } from './releases';
+import { getTrainingCatalog } from './training-catalog';
+import { evidenceLabel } from './training-availability';
+import { trainingTraces } from './training-links';
+import type { TrainingRelease } from './training-schema';
 import type { GlobalSearchEntry } from './global-search';
 
-/** An insight article as the index needs it; the endpoint maps content-collection entries onto this. */
-export type SearchInsight = { id: string; href: string; title: string; description: string; keywords: string };
-
 const PAGES = [
-  { path: '/data/', zh: '开放数据集', en: 'Open dataset', description: { zh: '下载 Skill 体检与实测数据（CC BY 4.0）。', en: 'Download skill health check and benchmark data (CC BY 4.0).' }, keywords: 'data dataset csv json download 数据 下载' },
-  { path: '/methodology/v1/', zh: '方法论 v1', en: 'Methodology v1', description: { zh: '静态体检与对照实测的完整方法。', en: 'How the health check and the benchmark work.' }, keywords: 'methodology method benchmark wilson 方法 统计' },
-  { path: '/for-ai/', zh: 'For AI · 机器可读入口', en: 'For AI · Machine-readable endpoints', description: { zh: '获取 llms.txt、JSON 索引与 RSS。', en: 'Read llms.txt, JSON indexes and RSS feeds.' }, keywords: 'AI llms.txt JSON RSS 索引 agent' },
+  { path: '/explorer/', zh: '运行证据', en: 'Run evidence', description: { zh: '查看任务、工具调用、纠错和核验结果。', en: 'Inspect tasks, tool calls, corrections and verification.' }, keywords: '运行轨迹 traces runs' },
+  { path: '/directory/', zh: 'Skill 网站', en: 'Skill directory', description: { zh: '浏览 Skill 网站和原始来源。', en: 'Browse skill websites and original sources.' }, keywords: '来源 目录 directory websites' },
+  { path: '/data/', zh: '训练数据', en: 'Training data', description: { zh: '按能力、模型和训练证据查找数据。', en: 'Find data by capability, student model and evidence.' }, keywords: 'data dataset csv json download 数据 下载' },
+  { path: '/methodology/v2/', zh: '技能内化与迁移验证', en: 'Skill internalization and transfer tests', description: { zh: '了解学习目标、公开自测与独立评测的区别。', en: 'Understand supervision, public self-tests and independent evaluations.' }, keywords: 'methodology labels evidence 方法 训练 证据' },
+  { path: '/for-ai/', zh: 'Agent 使用说明', en: 'Agent guide', description: { zh: '核对训练目录、版本和授权。', en: 'Check the training catalog, release and permissions.' }, keywords: 'agent llms.txt JSON' },
   { path: '/submit/', zh: '提交资源', en: 'Submit a resource', description: { zh: '推荐值得收录的 Skill 与 AI 工具。', en: 'Suggest a skill source or AI tool for the directory.' }, keywords: '提交 投稿 贡献 submit contribute' },
   { path: '/quality/', zh: '收录标准', en: 'Listing policy', description: { zh: '了解来源如何被收录、复核与下架。', en: 'How sources are listed, reviewed and delisted.' }, keywords: 'quality safety 质量 安全 审核 标准' },
-  { path: '/compare/', zh: '来源对比', en: 'Compare sources', description: { zh: '两两对比 Skill 来源的用途、抽样体检与许可证。', en: 'Side-by-side comparisons of skill sources: purpose, sample checks and licenses.' }, keywords: 'compare vs comparison 对比 比较' },
   { path: '/contact/', zh: '联系我们', en: 'Contact', description: { zh: '合作、更正与收录推荐的联系方式。', en: 'How to reach us about cooperation, corrections and suggestions.' }, keywords: 'contact email 联系 邮箱 反馈 feedback' }
 ];
 
-/** Search entries for one language. Insight articles exist in a single language, so callers pass only that language's. */
-export function buildSearchEntries(lang: Language, insights: SearchInsight[] = []): GlobalSearchEntry[] {
+/** Index each profile separately so terms can never match across models. */
+export function trainingEntries({ entry, card }: TrainingRelease, lang: Language): GlobalSearchEntry[] {
+  const path = localizePath(`/datasets/${entry.slug}/${entry.version}/`, lang);
+  const common = [
+    entry.slug, entry.version, entry.title.zh, entry.title.en, card.task.zh, card.task.en,
+    ...entry.task_types, ...entry.languages, entry.license, card.description.zh, card.description.en,
+    ...entry.capabilities.flatMap(cap => [cap.capability_id, cap.name.zh, cap.name.en]),
+    ...(!entry.requires_original_skill ? ['技能内化', 'skill internalization'] : []),
+  ].join(' ');
+  return entry.profiles_summary.map(profile => ({
+    id: `training:${entry.slug}@${entry.version}:${profile.profile_id}:${lang}`,
+    lang, kind: 'training', title: entry.title[lang],
+    href: `${path}?profile=${profile.profile_id}`,
+    description: `${profile.base_model} · ${profile.method} · ${evidenceLabel(profile.evidence_level, lang)} · v${entry.version}`,
+    keywords: `${common} ${profile.profile_id} ${profile.revision}`,
+  }));
+}
+
+/** Search only current training, evidence and directory content. */
+export function buildSearchEntries(lang: Language): GlobalSearchEntry[] {
   const entries: GlobalSearchEntry[] = [];
+  for (const release of getTrainingCatalog().releases) {
+    if (release.entry.status === 'published') entries.push(...trainingEntries(release, lang));
+  }
+  for (const trace of trainingTraces()) {
+    entries.push({ id: `run:${trace.trace_id}:${lang}`, lang, kind: 'run', title: trace.title[lang],
+      description: lang === 'zh' ? '查看公开核验依据与训练样本' : 'View evidence and training examples',
+      keywords: [trace.trace_id, trace.skill_id, trace.title.zh, trace.title.en].join(' '),
+      href: localizePath(`/traces/${trace.trace_id}/`, lang) });
+  }
+  const { manifest, traces } = getReleaseBundle();
+  for (const trace of traces) {
+    const demo = manifest.data_mode === 'demo' || trace.task.synthetic;
+    const zh = lang === 'zh';
+    const title = zh ? trace.task.title_zh ?? trace.task.title : trace.task.title;
+    const arm = trace.arm === 'with' ? (zh ? '使用 Skill' : 'With Skill')
+      : trace.arm === 'without' ? (zh ? '未使用 Skill' : 'Without Skill') : trace.trace_id;
+    entries.push({ id: `trace:${trace.trace_id}:${lang}`, lang, kind: demo ? 'demo' : 'run',
+      title: (demo ? (zh ? '演示 · ' : 'Demo · ') : '') + title + ' · ' + arm,
+      description: demo ? (zh ? '合成示例，不能据此判断模型效果' : 'Synthetic example only. No model results can be inferred.') : trace.skill.id,
+      href: localizePath(`/traces/${trace.trace_id}/`, lang),
+      keywords: [trace.task.title, trace.task.title_zh, trace.skill.id, trace.skill.label, trace.trace_id,
+        trace.has_recovery ? '纠错 error recovery' : ''].join(' ') });
+  }
+  const skills = getIndexableSkillViews();
   for (const site of getSites()) {
+    const reports = skills.filter(view => view.skill.sourceSiteSlug === site.slug)
+      .flatMap(({ skill }) => [skill.name, skill.displayName.zh, skill.displayName.en]).join(' ');
     const copy = getSiteCopy(site, lang);
     entries.push({ id: `source:${site.slug}:${lang}`, lang, kind: 'source', title: copy.name, description: copy.tagline,
-      href: localizePath(`/resource/${site.resourceSlug}/`, lang), keywords: `${site.name} ${site.summary} ${copy.summary} ${site.tags.join(' ')} ${copy.tags.join(' ')} ${site.category} ${site.type}` });
+      href: localizePath(`/resource/${site.resourceSlug}/`, lang), keywords: `${site.name} ${site.summary} ${copy.summary} ${site.tags.join(' ')} ${copy.tags.join(' ')} ${site.category} ${site.type} ${reports}` });
   }
-  for (const view of getIndexableSkillViews()) entries.push({ id: `skill:${view.skill.id}:${lang}`, lang, kind: 'skill', title: view.skill.displayName[lang], description: view.skill.summary[lang], href: localizePath(`/skills/${view.skill.id}/`, lang), keywords: `${view.skill.name} ${view.skill.author.name} ${view.skill.tags.join(' ')} ${view.category.label.en} ${view.category.label.zh}` });
-  for (const insight of insights) entries.push({ id: `insight:${insight.id}:${lang}`, lang, kind: 'insight', title: insight.title, description: insight.description, href: insight.href, keywords: insight.keywords });
-  for (const guide of getGuides()) entries.push({ id: `guide:${guide.slug}:${lang}`, lang, kind: 'guide', title: guide.title[lang], description: guide.description[lang], href: localizePath(`/guides/${guide.slug}/`, lang), keywords: `${guide.title.zh} ${guide.title.en}` });
-  for (const scenario of scenarios) entries.push({ id: `scenario:${scenario.slug}:${lang}`, lang, kind: 'guide', title: scenario.title[lang], description: scenario.summary[lang], href: localizePath(`/scenarios/${scenario.slug}/`, lang), keywords: scenario.sections.map(section => `${section.title[lang]} ${section.body[lang]}`).join(' ') });
-  for (const topic of bestTopics()) entries.push({ id: `roundup:${topic.slug}:${lang}`, lang, kind: 'roundup', title: topic.title[lang], description: topic.intro[lang], href: localizePath(`/best/${topic.slug}/`, lang), keywords: `${topic.title.en} ${topic.title.zh} best top roundup 盘点 推荐` });
-  for (const pair of comparePairs()) {
-    const a = getSiteCopy(pair.a, lang), b = getSiteCopy(pair.b, lang);
-    entries.push({ id: `compare:${pair.slug}:${lang}`, lang, kind: 'compare', title: `${a.name} vs ${b.name}`, description: `${a.tagline} · ${b.tagline}`, href: localizePath(`/compare/${pair.slug}/`, lang), keywords: `${pair.a.name} ${pair.b.name} vs compare 对比` });
-  }
+  for (const view of skills) entries.push({ id: `skill:${view.skill.id}:${lang}`, lang, kind: 'skill', title: view.skill.displayName[lang], description: view.skill.summary[lang], href: localizePath(`/skills/${view.skill.id}/`, lang), keywords: `${view.skill.name} ${view.skill.author.name} ${view.skill.tags.join(' ')} ${view.category.label.en} ${view.category.label.zh}` });
   for (const page of PAGES) entries.push({ id: `page:${page.path}:${lang}`, lang, kind: 'page', title: page[lang], description: page.description[lang], href: localizePath(page.path, lang), keywords: page.keywords });
   return entries;
 }

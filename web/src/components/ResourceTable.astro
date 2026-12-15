@@ -2,6 +2,8 @@
 import { getCategories, type Site } from '../lib/content';
 import { DEFAULT_LANGUAGE, getSiteCopy, localizePath, translateCategory, translateRegion, type Language } from '../lib/i18n';
 import { classifyDirectorySites, getTraces, safeExternalHref } from '../lib/releases';
+import { trainingTraces, linkedPackages } from '../lib/training-links';
+import { getReleaseBundle } from '../lib/releases';
 import Icon from './Icon.astro';
 
 type Props = { sites: Site[]; showControls?: boolean; showTabs?: boolean; heading?: string; compact?: boolean; lang?: Language };
@@ -17,7 +19,9 @@ const websiteSlugSet = new Set(classified.validWebsites.map(s => s.slug));
 const websiteCategories = [...new Set(classified.validWebsites.map(s => s.category))];
 const facetScopeSites = showTabs ? classified.validWebsites : sites;
 const traceCountBySource = new Map<string, number>();
-for (const trace of getTraces()) {
+const hasTraining = new Set(sites.filter(site => linkedPackages('source_id', site.slug).length).map(site => site.slug));
+const demos = new Set(getTraces().filter(t => getReleaseBundle().manifest.data_mode === 'demo' || t.task.synthetic).map(t => t.source_id));
+for (const trace of [...getTraces(), ...trainingTraces()]) {
   if (trace.source_id) traceCountBySource.set(trace.source_id, (traceCountBySource.get(trace.source_id) ?? 0) + 1);
 }
 
@@ -33,40 +37,40 @@ const initialCount = showTabs ? classified.validWebsites.length : sites.length;
     <div class="bucket-bar">
       <div class="bucket-tabs" role="tablist" aria-label={zh ? '来源视图切换' : 'Source view'}>
         <button type="button" role="tab" data-bucket-tab="websites" aria-selected="true">
-          {zh ? `有效网站 (${classified.validWebsites.length})` : `Active sites (${classified.validWebsites.length})`}
+          {zh ? '有效网站' : 'Websites'}<span>{classified.validWebsites.length}</span>
         </button>
         <button type="button" role="tab" data-bucket-tab="other" aria-selected="false">
-          {zh ? `其他来源·仓库与清单 (${classified.otherSources.length})` : `Other sources · repos & lists (${classified.otherSources.length})`}
+          {zh ? '其他来源' : 'Other sources'}<span>{classified.otherSources.length}</span>
         </button>
         <button type="button" role="tab" data-bucket-tab="all" aria-selected="false">
-          {zh ? `全部 (${sites.length})` : `All (${sites.length})`}
+          {zh ? '全部' : 'All'}<span>{sites.length}</span>
         </button>
       </div>
       <p class="bucket-status-note">
-        {zh
-          ? `默认展示 ${classified.validWebsites.length} 个有效、规范化去重的网站；${classified.otherSources.length} 个官方仓库/清单及 ${classified.inactiveOrWatching.length} 个待核实条目归入「其他来源」，保留全部旧 slug 访问。`
-          : `Showing ${classified.validWebsites.length} active, deduplicated websites by default; ${classified.otherSources.length} repositories/lists (including ${classified.inactiveOrWatching.length} watching entries) are in Other sources with all legacy slugs preserved.`}
+        {zh ? `有效网站已去重。其他来源含仓库、清单和 ${classified.inactiveOrWatching.length} 个待核实条目。`
+          : `Websites are deduplicated. Other sources include repositories, lists and ${classified.inactiveOrWatching.length} entries pending review.`}
       </p>
     </div>
   )}
   {showControls && <div class="directory-topbar">
-    <label class="directory-search"><Icon name="search" size={18} /><span class="sr-only">{zh ? '搜索资源' : 'Search resources'}</span><input type="search" data-directory-search placeholder={zh ? '搜索名称、域名、功能、标签…' : 'Search names, domains, capabilities, tags…'} autocomplete="off" maxlength="200" /><kbd>/</kbd></label>
+    <label class="directory-search"><Icon name="search" size={18} /><span class="sr-only">{zh ? '搜索资源' : 'Search resources'}</span><input type="search" data-directory-search placeholder={zh ? '搜索名称、域名或标签…' : 'Name, domain or tag…'} autocomplete="off" maxlength="200" /><kbd>/</kbd></label>
   </div>}
+  <slot />
   <div class="directory-layout">
     {showControls && <details class="directory-sidebar" open data-directory-sidebar>
-      <summary>{zh ? '筛选资源' : 'Filter resources'}<span data-active-filters></span><span aria-hidden="true">⌄</span></summary>
+      <summary><Icon name="sliders-horizontal" size={16} />{zh ? '筛选资源' : 'Filter resources'}<span data-active-filters></span><Icon name="chevron-down" class="chevron" size={16} /></summary>
       <div class="sidebar-inner">
-        <div class="sidebar-top"><h2>{zh ? '筛选' : 'Filters'}</h2><button type="button" data-directory-reset>{zh ? '重置' : 'Reset'}</button></div>
+        <div class="sidebar-top"><h2><Icon name="sliders-horizontal" size={16} />{zh ? '筛选' : 'Filters'}</h2><button type="button" data-directory-reset><Icon name="reset" size={15} />{zh ? '重置' : 'Reset'}</button></div>
         <div class="filter-group recommended-filter">
           <button type="button" data-recommended-filter="yes" aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '只看编辑推荐' : 'Editor recommendations'}</span></button>
           <button type="button" data-hasRuns-filter="yes" aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '有运行数据' : 'Has run data'}</span><small data-hasruns-count>{sites.filter(s => (traceCountBySource.get(s.slug) ?? 0) > 0).length}</small></button>
+          <button type="button" data-hasTraining-filter="yes" aria-pressed="false"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '有训练包' : 'Has training data'}</span><small>{hasTraining.size}</small></button>
         </div>
         {facets.map(facet => <div class="filter-group" role="group" aria-label={facet.label}>
           <h3>{facet.label}</h3>
           <button type="button" {...{ [`data-${facet.key}-filter`]: 'all' }} aria-pressed="true"><span class="filter-checkbox" aria-hidden="true"></span><span>{zh ? '全部' : 'All'}</span><small data-facet-all-count={facet.key}>{facetScopeSites.length}</small></button>
           {facet.options.filter(option => option.allCount > 0).map(option => <button type="button" {...{ [`data-${facet.key}-filter`]: option.value }} aria-pressed="false" hidden={showTabs && option.count === 0}><span class="filter-checkbox" aria-hidden="true"></span><span>{option.label}</span><small data-facet-count={`${facet.key}:${option.value}`}>{option.count}</small></button>)}
         </div>)}
-        <p class="filter-help">{zh ? '目录收录外部来源，详情页链接到原始网站。' : 'The directory lists external sources; detail pages link to the originals.'}</p>
       </div>
     </details>}
     <div class="directory-results">
@@ -80,32 +84,29 @@ const initialCount = showTabs ? classified.validWebsites.length : sites.length;
           const externalHref = safeExternalHref(site.canonicalUrl);
           const searchable = [site.name, item.name, site.displayUrl, site.tagline, item.tagline, site.summary, item.summary, item.type, ...item.tags, ...site.tags, ...usecaseSlugs].join(' ');
           const kindIcon = { skill: 'spark', mcp: 'plug', plugin: 'layers' }[site.kinds[0]] ?? 'grid';
-          return <article class="resource-row" role="listitem" data-site-row data-bucket={bucket} data-category={site.category} data-region={site.region} data-trust={site.trustLevel} data-kind={site.kinds.join(' ')} data-usecase={usecaseSlugs.join(' ')} data-recommended={site.recommended ? 'yes' : 'no'} data-has-runs={runCount > 0 ? 'yes' : 'no'} data-search={searchable} data-name={item.name} data-updated={site.updatedAt} data-position={index} hidden={showTabs && bucket !== 'websites'}>
+          return <article class="resource-row" role="listitem" data-site-row data-bucket={bucket} data-category={site.category} data-region={site.region} data-trust={site.trustLevel} data-kind={site.kinds.join(' ')} data-usecase={usecaseSlugs.join(' ')} data-recommended={site.recommended ? 'yes' : 'no'} data-has-runs={runCount > 0 ? 'yes' : 'no'} data-has-training={hasTraining.has(site.slug) ? 'yes' : 'no'} data-search={searchable} data-name={item.name} data-updated={site.updatedAt} data-position={index}>
             <span class="resource-icon"><Icon name={kindIcon} size={23} /></span>
             <div class="resource-main">
               <div class="resource-title">
-                <h3><a href={localizePath(`/resource/${site.resourceSlug}/`, lang)}>{item.name}</a></h3>
+                <h3><a href={localizePath(`/resource/${site.resourceSlug}/`, lang)}>{item.name} <Icon size={14} /></a></h3>
                 <code class="site-domain">{site.displayUrl}</code>
-                {site.recommended && <span class="editor-badge">{zh ? '编辑推荐' : 'Editor pick'}</span>}
                 {site.status !== 'active' && <span class="status-badge tone-warn">{zh ? '待核实' : site.status}</span>}
               </div>
-              <p>{item.summary}</p>
+              <p>{item.tagline || item.summary}</p>
               <div class="resource-labels">
                 <span class="type-tag">{site.kinds.map(kind => kindLabels[kind]).join(' + ')}</span>
                 <span>{categoryNames.get(site.category)}</span>
                 {runCount > 0 && <span class="runs-badge">{zh ? `${runCount} 条运行记录` : `${runCount} run${runCount === 1 ? '' : 's'}`}</span>}
-                {item.tags.filter(tag => !['Agent Skills', '推荐', 'Recommended', '合集', 'Collection', translateRegion(site.region, lang)].includes(tag)).slice(0, 2).map(tag => <span>{tag}</span>)}
+                {demos.has(site.slug) && <span>{zh ? '含合成演示' : 'Includes demo'}</span>}
+                {hasTraining.has(site.slug) && <span class="runs-badge">{zh ? '有训练包' : 'Training data'}</span>}
                 <span class="resource-region">{translateRegion(site.region, lang)}</span>
               </div>
             </div>
-            <div class="row-actions">
-              <a class="row-link" href={localizePath(`/resource/${site.resourceSlug}/`, lang)} aria-label={`${zh ? '查看' : 'View'} ${item.name}`}><span>{zh ? '详情' : 'Details'}</span><span aria-hidden="true">→</span></a>
-              {externalHref && <a class="row-ext" href={externalHref} rel="noopener noreferrer" target="_blank">{zh ? '原站' : 'Visit'} ↗</a>}
-            </div>
+            {externalHref && <a class="row-ext" aria-label={zh ? '访问原站 ' + item.name : 'Visit ' + item.name} href={externalHref} rel="noopener noreferrer" target="_blank">{zh ? '原站' : 'Visit'} <Icon name="external" size={15}/></a>}
           </article>;
         })}
       </div>
-      {showControls && <div class="directory-empty" data-directory-empty hidden><Icon name="search" size={30} /><h3>{zh ? '没有找到匹配的资源' : 'No matching resources'}</h3><p>{zh ? '试试更简短的关键词，或清除筛选重新查找（也可切换到「其他来源」或「全部」）。' : 'Try a shorter keyword, clear filters, or switch to Other sources / All.'}</p><button type="button" data-directory-reset>{zh ? '清除全部筛选' : 'Clear all filters'}</button></div>}
+      {showControls && <div class="directory-empty" data-directory-empty hidden><Icon name="search" size={30} /><h3>{zh ? '没有找到匹配的资源' : 'No matching resources'}</h3><p>{zh ? '试试更简短的关键词，或清除筛选重新查找（也可切换到「其他来源」或「全部」）。' : 'Try a shorter keyword, clear filters, or switch to Other sources / All.'}</p><button type="button" class="button primary" data-directory-reset><Icon name="reset" size={15} />{zh ? '清除全部筛选' : 'Clear all filters'}</button></div>}
       {showControls && <noscript><p>{zh ? '下方保留完整来源目录；启用 JavaScript 后可使用搜索与筛选。' : 'The full directory is available. Enable JavaScript for search and filtering.'}</p></noscript>}
     </div>
   </div>
@@ -113,73 +114,116 @@ const initialCount = showTabs ? classified.validWebsites.length : sites.length;
 
 <style>
   .resource-table-shell { min-width: 0; margin-block: 0 64px; }
-  .bucket-bar { margin-bottom: 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
-  .bucket-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-  .bucket-tabs button { border: 1px solid var(--line); background: var(--paper); color: var(--muted); border-radius: var(--radius-sm); padding: 7px 14px; font-size: .84rem; font-weight: 500; transition: all .15s ease; }
-  .bucket-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper-strong); border-color: var(--ink); }
+  .bucket-bar { margin-bottom: 18px; }
+  .bucket-tabs { display: flex; flex-wrap: wrap; gap: 8px 26px; border-bottom: 1px solid var(--line); }
+  .bucket-tabs button { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 0; font-size: .88rem; font-weight: 500; transition: color .15s ease; }
+  .bucket-tabs button span { padding: 2px 6px; border-radius: 999px; background: var(--cream); color: var(--faint); font: 500 .76rem var(--font-mono); }
+  .bucket-tabs button:hover, .bucket-tabs button[aria-selected="true"] { color: var(--ink); }
+  .bucket-tabs button[aria-selected="true"] { border-color: var(--ink); }
+  .bucket-tabs button[aria-selected="true"] span { color: var(--ink); }
   .bucket-status-note { margin: 10px 0 0; font-size: .8rem; color: var(--muted); line-height: 1.6; }
-  .directory-topbar { display: flex; gap: 20px; align-items: center; margin-bottom: 32px; }
-  .directory-search { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); min-height: 48px; padding: 0 16px; flex: 1; background: var(--paper-strong); color: var(--muted); box-shadow: var(--shadow-sm); transition: border-color .18s ease, box-shadow .18s ease; }
-  .directory-search:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(23, 21, 15, 0.08); outline: none; }
-  .directory-search input { width: 100%; border: 0; background: transparent; outline: 0; min-width: 0; font: inherit; font-size: .92rem; color: var(--ink); }
+  .directory-topbar { display: flex; gap: 20px; align-items: center; margin-bottom: 22px; }
+  .directory-search { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line-hover); border-radius: 999px; min-height: 54px; min-width: 0; padding: 0 20px; flex: 1; background: var(--control); color: var(--muted); box-shadow: var(--control-edge); transition: border-color .18s ease, box-shadow .18s ease; }
+  .directory-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); outline: none; }
+  .directory-search :global(svg) { flex: none; }
+  .directory-search input { width: 100%; border: 0; background: transparent; outline: 0; min-width: 0; font: inherit; font-size: 1rem; color: var(--ink); text-overflow: ellipsis; min-height: 44px; }
+  .directory-search input::placeholder { color: var(--faint); }
   .directory-search kbd { border: 1px solid var(--line); border-radius: 3px; font: 500 11px var(--font-mono); padding: 2px 6px; background: var(--paper); color: var(--faint); }
 
   .has-controls .directory-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 38px; align-items: start; }
-  .directory-sidebar { border-right: 1px solid var(--line); padding-right: 25px; }
   .directory-sidebar summary { display: none; }
   .sidebar-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .sidebar-top h2 { margin: 0; font-size: .92rem; font-weight: 600; }
-  .sidebar-top button { border: 0; background: none; font: inherit; font-size: .78rem; color: var(--muted); padding: 5px 0; cursor: pointer; }
-  .sidebar-top button:hover { color: var(--ink); text-decoration: underline; }
+  .sidebar-top h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: .96rem; font-weight: 600; }
+  .sidebar-top button { display: inline-flex; gap: 5px; align-items: center; min-height: 44px; border: 0; background: none; font: inherit; font-size: .78rem; color: var(--muted); padding: 5px 0; cursor: pointer; }
+  .sidebar-top button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
   .filter-group { border-top: 1px solid var(--line); padding-block: 20px 16px; }
   .filter-group h3 { margin: 0 0 12px; color: var(--muted); font: 600 .75rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-  .filter-group button { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: none; background: none; font: inherit; font-size: .82rem; color: var(--muted); padding: 6px 0; cursor: pointer; line-height: 1.4; transition: color .15s ease; }
+  .filter-group button { min-height: 44px; display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: none; background: none; font: inherit; font-size: .82rem; color: var(--muted); padding: 6px 0; cursor: pointer; line-height: 1.4; transition: color .15s ease; }
   .filter-group button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .filter-group button:hover { color: var(--ink); }
   .filter-checkbox { flex: 0 0 14px; height: 14px; width: 14px; border: 1px solid var(--line-hover); border-radius: 3px; background: var(--paper-strong); transition: all .15s ease; }
-  button[aria-pressed="true"] .filter-checkbox { border-color: var(--ink); background: var(--ink); box-shadow: inset 0 0 0 2px var(--paper-strong); }
+  button[aria-pressed="true"] .filter-checkbox { border-color: var(--ink); background: var(--ink); }
+  button[aria-pressed="true"] .filter-checkbox::after { content: ""; display: block; width: 4px; height: 7px; margin: 1px 0 0 4px; border: solid var(--paper); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .filter-group button:hover .filter-checkbox { border-color: var(--muted); }
+  .filter-group button[aria-pressed="true"] small { color: var(--ink); }
   .filter-group small { margin-left: auto; color: var(--faint); font: 500 .72rem var(--font-mono); }
   .recommended-filter { border: 0; padding: 0 0 18px; }
-  .filter-help { font-size: .75rem; color: var(--faint); line-height: 1.7; margin-top: 18px; }
   .results-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; min-height: 30px; }
   .results-toolbar h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; margin: 0; font-size: .96rem; font-weight: 600; }
   .results-toolbar h2 span { font-size: .78rem; font-weight: 500; color: var(--muted); }
   .directory-sort { display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); }
-  .directory-sort select { font: inherit; color: var(--ink); padding: 7px 24px 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-strong); max-width: 170px; font-size: .8rem; }
-  .resource-table { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .resource-row { min-width: 0; display: flex; align-items: flex-start; gap: 20px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); box-shadow: var(--shadow-sm); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
-  .resource-row:hover { transform: translateY(-1px); border-color: var(--line-hover); box-shadow: var(--shadow-hover); }
+  .directory-sort select { min-height: 44px; font: inherit; color: var(--ink); padding: 7px 10px; border: 1px solid var(--panel-line); border-radius: var(--radius-md); background: var(--control); box-shadow: var(--control-edge); font-size: .84rem; cursor: pointer; }
+  .directory-sort select:hover { border-color: var(--line-hover); }
+  .resource-table { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--panel-line); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--glass-shadow); }
+  .resource-table:not(:has(.resource-row:not([hidden]))) { display: none; }
+  .resource-row { position: relative; min-width: 0; display: flex; align-items: flex-start; gap: 16px; padding: 18px 20px; transition: background .16s ease; }
+  .resource-row:has(~ .resource-row:not([hidden])) { border-bottom: 1px solid var(--line); }
+  .resource-row:hover, .resource-row:focus-within { background: var(--input); }
   .resource-row[hidden], .directory-empty[hidden] { display: none !important; }
-  .resource-icon { width: 48px; height: 48px; display: grid; place-items: center; flex: 0 0 48px; background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); }
+  .resource-icon { width: 40px; height: 40px; display: grid; place-items: center; flex: 0 0 40px; background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); }
   .resource-main { flex: 1; min-width: 0; }
   .resource-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .resource-title h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; font-weight: 600; overflow-wrap: anywhere; }
   .resource-title h3 a { text-decoration: none; color: var(--ink); }
-  .resource-title h3 a:hover { color: var(--accent); }
+  .resource-title h3 a::after { content: ''; position: absolute; inset: 0; }
+  .resource-title h3 a:hover { text-decoration: underline; }
+  .resource-title h3 :global(svg) { vertical-align: -1px; color: var(--faint); }
+  .resource-title h3 a:focus-visible::after { outline: 2px solid var(--ink); outline-offset: -3px; }
   .site-domain { font-size: .75rem; color: var(--faint); overflow-wrap: anywhere; }
-  .editor-badge { font-size: .72rem; font-weight: 500; border: 1px solid var(--ink); border-radius: 3px; padding: 1px 6px; white-space: nowrap; color: var(--ink); background: var(--paper); }
   .status-badge { font-size: .72rem; font-weight: 500; border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
   .resource-main p { margin: 8px 0 14px; color: var(--muted); font-size: .84rem; line-height: 1.75; max-width: 78ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .resource-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .resource-labels span { overflow-wrap: anywhere; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 3px 8px; font-size: .72rem; line-height: 1.4; background: var(--paper); }
-  .resource-labels .type-tag { color: var(--ink); background: var(--cream); font-weight: 600; }
-  .resource-labels .runs-badge { color: var(--green); background: var(--green-subtle); border-color: rgba(34, 91, 69, 0.35); font-weight: 600; }
+  .resource-labels span { overflow-wrap: anywhere; color: var(--faint); padding: 2px 4px; font-size: .75rem; line-height: 1.4; }
+  .resource-labels .type-tag, .resource-labels .runs-badge { padding-inline: 7px; border-radius: 6px; }
+  .resource-labels .type-tag { color: var(--muted); background: var(--cream); border: 1px solid var(--line); }
+  .resource-labels .runs-badge { color: var(--ink); background: var(--control); border: 1px solid var(--line-hover); }
   .resource-labels .resource-region { border: 0; background: transparent; padding-left: 2px; }
-  .row-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; align-items: flex-end; }
-  .row-link { display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: .82rem; font-weight: 500; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--ink); border: 1px solid var(--line); background: var(--paper); transition: all .15s ease; }
-  .row-link:hover { border-color: var(--line-strong); background: var(--cream); }
-  .row-link span:first-child { color: var(--muted); }
-  .row-ext { font-size: .76rem; color: var(--muted); text-decoration: none; padding: 2px 4px; }
+  .row-ext { position: relative; flex: none; min-width: 44px; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: .8rem; color: var(--muted); text-decoration: none; padding: 2px 4px; }
   .row-ext:hover { color: var(--ink); text-decoration: underline; }
-  .directory-empty { text-align: center; padding: 72px 20px; border: 1px dashed var(--line); border-radius: var(--radius-lg); color: var(--muted); background: var(--paper-strong); }
-  .directory-empty svg { margin: 0 auto 16px; color: var(--faint); }
+  .directory-empty { text-align: center; padding: clamp(36px, 5vw, 68px) 20px; border: 1px solid var(--panel-line); border-radius: var(--radius-lg); color: var(--muted); background: var(--panel); }
+  .directory-empty > :global(svg) { display: block; margin: 0 auto 16px; color: var(--faint); }
   .directory-empty h3 { color: var(--ink); font-size: 1.05rem; font-weight: 600; }
   .directory-empty p { font-size: .88rem; line-height: 1.7; }
-  .directory-empty button { margin-top: 14px; border: 1px solid var(--ink); padding: 9px 18px; border-radius: var(--radius-md); color: var(--paper-strong); background: var(--ink); cursor: pointer; font: inherit; font-size: .84rem; font-weight: 500; }
-  @media (max-width: 960px) { .has-controls .directory-layout { grid-template-columns: 190px minmax(0, 1fr); gap: 24px; }.directory-sidebar { padding-right: 20px; }.resource-row { padding: 20px; gap: 14px; }.row-link span:first-child { display: none; } }
+  .directory-empty button { margin-top: 14px; font-size: .84rem; }
+  @media (min-width: 761px) and (max-width: 960px) {
+    .has-controls .directory-layout { grid-template-columns: 180px minmax(0, 1fr); gap: 24px; }
+    .resource-row { padding: 20px; gap: 14px; }
+  }
   @media (max-width: 760px) {
-    .directory-topbar { flex-wrap: wrap; gap: 14px; margin-bottom: 22px; }.directory-search { flex-basis: 100%; }
-    .has-controls .directory-layout { display: block; }.directory-sidebar { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 0; margin-bottom: 24px; background: var(--paper-strong); }.directory-sidebar summary { display: flex; align-items: center; gap: 9px; cursor: pointer; padding: 14px 18px; font-size: .86rem; font-weight: 600; }.directory-sidebar summary span:last-child { margin-left: auto; }.sidebar-inner { padding: 10px 18px 18px; }.sidebar-top { margin-top: 5px; }.sidebar-top h2 { visibility: hidden; }.filter-group { padding-block: 15px; }.filter-group button { font-size: .84rem; padding-block: 8px; }
-    .results-toolbar h2 { font-size: .88rem; gap: 8px; }.directory-sort > span { display: none; }.directory-sort select { max-width: 130px; }.resource-row { padding: 18px 16px; gap: 14px; }.resource-icon { width: 40px; height: 40px; flex-basis: 40px; border-radius: var(--radius-md); }.resource-title h3 { font-size: .96rem; }.resource-main p { font-size: .8rem; -webkit-line-clamp: 3; }.row-link { padding: 4px 8px; }.resource-labels { gap: 5px; }.resource-labels span { font-size: .7rem; }.resource-title { gap: 6px; }
+    .bucket-tabs { justify-content: space-between; gap: 6px; }
+    .bucket-tabs button { font-size: .8rem; gap: 4px; }
+    .bucket-tabs button span { font-size: .71rem; padding-inline: 4px; }
+    .directory-topbar { margin-bottom: 12px; }
+    .directory-search { gap: 9px; padding-inline: 16px; min-height: 50px; }
+    .directory-search kbd { display: none; }
+    .has-controls .directory-layout { display: block; }
+    .directory-sidebar { border: 1px solid var(--panel-line); border-radius: var(--radius-lg); margin-bottom: 20px; background: var(--panel); box-shadow: var(--glass-shadow); }
+    .directory-sidebar summary { display: flex; align-items: center; gap: 9px; cursor: pointer; padding: 14px 16px; font-size: .86rem; font-weight: 550; }
+    .directory-sidebar summary::-webkit-details-marker { display: none; }
+    .directory-sidebar summary :global(.chevron) { margin-left: auto; }
+    .directory-sidebar[open] :global(.chevron) { transform: rotate(180deg); }
+    .directory-sidebar [data-active-filters]:not(:empty) { border-radius: 999px; background: var(--ink); padding: 2px 7px; color: var(--paper); font-size: .75rem; }
+    .sidebar-inner { padding: 0 16px 16px; }
+    .sidebar-top { margin-bottom: 0; justify-content: flex-end; border-top: 1px solid var(--line); }
+    .sidebar-top h2 { display: none; }
+    .filter-group { padding-block: 12px; }
+    .filter-group button { font-size: .84rem; padding-block: 8px; }
+    .results-toolbar { margin-bottom: 12px; gap: 10px; }
+    .results-toolbar h2 { font-size: .88rem; gap: 2px 8px; }
+    .directory-sort > span { display: none; }
+    .directory-sort select { padding-inline: 8px; }
+    .resource-row { display: block; padding: 15px 14px; }
+    .resource-title { padding-inline-end: 56px; }
+    .row-ext { position: absolute; top: 4px; right: 10px; }
+    .resource-icon { display: none; }
+    .resource-title h3 { font-size: .96rem; }
+    .resource-main p { margin: 5px 0 8px; font-size: .81rem; line-height: 1.6; }
+    .resource-labels { gap: 5px; }
+    .resource-labels span { font-size: .72rem; }
+    .resource-title { gap: 6px; }
+  }
+  @media (max-width: 360px) {
+    .bucket-tabs button span { background: none; padding: 0; }
+    .bucket-tabs button { font-size: .76rem; }
   }
 </style>

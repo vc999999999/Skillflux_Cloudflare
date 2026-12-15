@@ -1,24 +1,24 @@
 ---
 import BrandMark from "./BrandMark.astro";
 import GlobalSearch from "./GlobalSearch.astro";
+import Icon from "./Icon.astro";
 import { DEFAULT_LANGUAGE, getAlternateLanguagePath, localizePath, stripLanguagePrefix, type Language } from "../lib/i18n";
 type Props = { lang?: Language; currentPath?: string; showLanguage?: boolean };
 const { lang = DEFAULT_LANGUAGE, currentPath = "/", showLanguage = true } = Astro.props;
 const zh = lang === "zh";
 const path = stripLanguagePrefix(currentPath);
-const showLanguageSwitcher = showLanguage;
+const targetLang = zh ? "en" : "zh";
+const themeLabel = zh ? "切换主题" : "Switch theme";
 const links = [
-  { href: "/", label: zh ? "首页" : "Home", active: path === "/" },
-  { href: "/explorer/", label: zh ? "运行探索" : "Explorer", active: /^\/(explorer|traces)(\/|$)/.test(path) },
-  { href: "/data/", label: zh ? "数据集" : "Datasets", active: /^\/(data|datasets|runs|benchmarks|skills)(\/|$)/.test(path) },
-  { href: "/directory/", label: zh ? "来源目录" : "Directory", active: /^\/(directory|resource|source-type|agents|tag|best|compare|alternatives)(\/|$)/.test(path) },
-  { href: "/methodology/", label: zh ? "方法说明" : "Methodology", active: /^\/(methodology|guides|insights|scenarios|for-ai)(\/|$)/.test(path) }
+  { href: "/data/", label: zh ? "训练数据" : "Training data", active: /^\/(data|datasets)(\/|$)/.test(path) },
+  { href: "/explorer/", label: zh ? "运行证据" : "Run evidence", active: /^\/(explorer|traces|runs|benchmarks|skills)(\/|$)/.test(path) },
+  { href: "/directory/", label: zh ? "Skill 网站" : "Skill directory", active: /^\/(directory|resource|source-type|agents|tag)(\/|$)/.test(path) },
 ];
 ---
 <header class="sf-header">
   <div class="sf-header-inner">
-    <a class="sf-brand" href={localizePath("/", lang)} aria-label={zh ? "SkillFlux 首页" : "SkillFlux home"}>
-      <BrandMark id="header" />
+    <a class="sf-brand" aria-current={path === "/" ? "page" : undefined} href={localizePath("/", lang)} aria-label={zh ? "SkillFlux 首页" : "SkillFlux home"}>
+      <BrandMark id="header" size={27} />
       <span class="sf-brand-word">SkillFlux</span>
     </a>
     <nav class="sf-desktop-nav" aria-label={zh ? "主导航" : "Main navigation"}>
@@ -26,53 +26,96 @@ const links = [
     </nav>
     <div class="sf-header-actions">
       <GlobalSearch lang={lang} />
-      {showLanguageSwitcher && <div class="sf-language" aria-label={zh ? "切换语言" : "Language"}>
-        <a data-language-link href={getAlternateLanguagePath(currentPath, "en")} aria-current={!zh ? "true" : undefined} lang="en">EN</a><span aria-hidden="true">/</span><a data-language-link href={getAlternateLanguagePath(currentPath, "zh")} aria-current={zh ? "true" : undefined} lang="zh-CN">中</a>
-      </div>}
-      <a class="sf-header-cta" href={localizePath("/explorer/", lang)}>{zh ? "探索运行" : "Explore runs"}<span aria-hidden="true">→</span></a>
-      <button class="sf-menu-toggle" type="button" aria-controls="sf-mobile-nav" aria-expanded="false" aria-label={zh ? "打开导航菜单" : "Open navigation"} data-open-label={zh ? "打开导航菜单" : "Open navigation"} data-close-label={zh ? "关闭导航菜单" : "Close navigation"}>
-        <svg class="sf-menu-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="sf-menu-close" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      <button class="sf-theme-toggle theme" type="button" data-theme-toggle aria-pressed="false" aria-label={themeLabel} title={themeLabel}>
+        <Icon name="moon" size={17} />
+        <Icon name="sun" size={17} />
+      </button>
+      {showLanguage && <a class="sf-language lang" data-language-link href={getAlternateLanguagePath(currentPath, targetLang)} lang={zh ? "en" : "zh-CN"} aria-label={zh ? "English" : "中文"}>
+        <Icon name="languages" size={17} />{zh ? "EN" : "中文"}
+      </a>}
+      <button class="sf-menu-toggle menu" type="button" aria-controls="sf-mobile-nav" aria-expanded="false" aria-label={zh ? "打开导航菜单" : "Open navigation"} data-open-label={zh ? "打开导航菜单" : "Open navigation"} data-close-label={zh ? "关闭导航菜单" : "Close navigation"}>
+        <Icon name="menu" size={17} />
+        <Icon name="x" size={17} />
       </button>
     </div>
   </div>
   <nav class="sf-mobile-nav" id="sf-mobile-nav" aria-label={zh ? "移动端导航" : "Mobile navigation"} hidden>
-    {links.map(link => <a href={localizePath(link.href, lang)} aria-current={link.active ? "page" : undefined}>{link.label}<span aria-hidden="true">→</span></a>)}
+    {links.map(link => <a href={localizePath(link.href, lang)} aria-current={link.active ? "page" : undefined}>{link.label}</a>)}
   </nav>
 </header>
 <style>
-  .sf-header { position: sticky; top: 0; z-index: 40; width: 100%; border-bottom: 1px solid var(--line); background: rgba(244, 243, 236, 0.92); color: var(--ink); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-  .sf-header-inner { width: min(var(--container), calc(100% - var(--gutter) * 2)); min-height: 60px; margin: 0 auto; display: flex; align-items: center; gap: 36px; }
-  .sf-brand { flex-shrink: 0; display: inline-flex; align-items: center; gap: 9px; color: var(--ink); line-height: 1; text-decoration: none; }
-  .sf-brand-word { font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em; }
-  .sf-desktop-nav { display: flex; align-items: center; gap: 26px; white-space: nowrap; }
-  .sf-desktop-nav a { font-size: 13px; color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; transition: color .15s ease; }
-  .sf-desktop-nav a:hover, .sf-desktop-nav a[aria-current="page"] { color: var(--ink); }
-  .sf-desktop-nav a[aria-current="page"] { font-weight: 600; }
-  .sf-header-actions { margin-left: auto; display: flex; gap: 16px; align-items: center; }
-  .sf-language { display: flex; align-items: center; gap: 2px; padding: 2px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-strong); font-size: 12px; white-space: nowrap; }
-  .sf-language span { color: var(--faint); font-size: 11px; }
-  .sf-language a { color: var(--muted); text-decoration: none; padding: 3px 6px; border-radius: 3px; font-weight: 500; transition: all .15s ease; }
-  .sf-language a:hover { color: var(--ink); }
-  .sf-language a[aria-current] { color: var(--ink); font-weight: 600; background: var(--cream); }
-  .sf-header-cta { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--ink); border-radius: var(--radius-md); background: var(--ink); color: var(--paper-strong); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; text-decoration: none; transition: background .18s ease, transform .15s ease; }
-  .sf-header-cta:hover { background: var(--ink-hover); transform: translateY(-1px); }
-  .sf-menu-toggle { display: none; width: 36px; height: 36px; border: 0; padding: 7px; background: transparent; color: var(--ink); cursor: pointer; border-radius: var(--radius-sm); }
-  .sf-menu-close { display: none; }
-  .sf-menu-toggle[aria-expanded="true"] .sf-menu-icon { display: none; }
-  .sf-menu-toggle[aria-expanded="true"] .sf-menu-close { display: block; }
-  .sf-mobile-nav { border-top: 1px solid var(--line); background: var(--paper-strong); padding: 14px max(var(--gutter), calc((100% - var(--container)) / 2)) 22px; }
-  .sf-mobile-nav[hidden] { display: none; }
-  .sf-mobile-nav a { display: flex; align-items: center; justify-content: space-between; padding: 13px 0; color: var(--muted); font-size: 14px; text-decoration: none; border-bottom: 1px solid var(--line-subtle); }
-  .sf-mobile-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
-  .sf-mobile-nav a span { color: var(--faint); }
-  .sf-header a:focus-visible, .sf-header button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-  @media (max-width: 1150px) { .sf-header-inner { gap: 24px; } .sf-desktop-nav { gap: 20px; } .sf-header-actions { gap: 14px; } }
-  @media (max-width: 960px) { .sf-header-cta { display: none; } }
-  @media (max-width: 760px) { .sf-desktop-nav { display: none; } .sf-menu-toggle { display: block; } }
-  @media (min-width: 761px) { .sf-mobile-nav { display: none; } }
-  @media (max-width: 550px) { .sf-header-inner { gap: 12px; } .sf-header-actions { gap: 10px; } }
+  .sf-header { position: relative; width: var(--content-width); margin: 0 auto; z-index: 3; }
+  .sf-header-inner, .sf-desktop-nav, .sf-header-actions { display: flex; align-items: center; }
+  .sf-header-inner { height: 76px; gap: 54px; }
+  a, button { display: inline-flex; justify-content: center; align-items: center; color: inherit; font: inherit; text-decoration: none; transition: color .14s, background-color .14s, transform .15s; }
+  button { background: transparent; border: 0; }
+  button:active { transform: scale(.975); }
+  .sf-brand { flex: none; min-height: 44px; gap: 7px; font-size: 22px; font-weight: 590; letter-spacing: -1.15px; }
+  .sf-brand :global(svg) { margin-left: -2px; }
+  .sf-desktop-nav { gap: 31px; white-space: nowrap; }
+  nav { font-size: 14px; font-weight: 470; }
+  nav a { min-height: 44px; }
+  nav a:hover, .sf-language:hover { color: var(--muted); }
+  nav a[aria-current="page"] { font-weight: 600; }
+  .sf-header-actions { margin-left: auto; gap: 11px; font-size: 13px; font-weight: 460; }
+  .sf-header-actions > :is(.sf-language, button) { min-height: 34px; padding: 0 7px; border-radius: 20px; }
+  .sf-header-actions > button:hover { background: var(--hov); }
+  .sf-header-actions .sf-language { padding-inline: 8px 3px; gap: 7px; white-space: nowrap; }
+  .sf-language::before { content: ""; margin-right: 10px; width: 1px; height: 14px; background: var(--line); }
+  .sf-menu-toggle, .sf-menu-toggle[aria-expanded="false"] :global(svg:last-child),
+  .sf-menu-toggle[aria-expanded="true"] :global(svg:first-child),
+  :global(html[data-theme="light"]) .sf-theme-toggle :global(svg:last-child),
+  :global(html[data-theme="dark"]) .sf-theme-toggle :global(svg:first-child) { display: none; }
+  .sf-mobile-nav { display: none; }
+  a:focus-visible, button:focus-visible { outline: 2px solid #898cb2; outline-offset: 3px; }
+  @media (max-width: 990px) {
+    .sf-header-inner { gap: 32px; }
+    .sf-desktop-nav { gap: 20px; }
+    .sf-header-actions { gap: 6px; }
+    .sf-language::before { margin-right: 4px; }
+  }
+  @media (max-width: 815px) {
+    .sf-header-inner { height: 64px; }
+    .sf-header-actions { gap: 0; }
+    .sf-header-actions > :is(.sf-language, button) { min-width: 44px; min-height: 44px; }
+    .sf-header-actions .sf-language { padding-inline: 6px; }
+    .sf-language::before, .sf-desktop-nav { display: none; }
+    .sf-menu-toggle { display: inline-flex; }
+    .sf-mobile-nav:not([hidden]) { display: flex; flex-direction: column; gap: 2px; position: absolute; inset: 100% 0 auto; padding: 9px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 30px var(--shadow); }
+    .sf-mobile-nav a { justify-content: flex-start; padding-inline: 14px; border-radius: 8px; }
+    .sf-mobile-nav a:hover, .sf-mobile-nav a[aria-current="page"] { background: var(--input); }
+  }
+  @media (max-width: 560px) {
+    .sf-header-inner { gap: 10px; }
+    .sf-brand { font-size: 20px; gap: 5px; }
+    .sf-brand :global(svg) { width: 24px; height: 24px; }
+    .sf-header-actions { margin-right: -10px; }
+    .sf-language :global(svg) { display: none; }
+  }
 </style>
 <script>
+  const themeButton = document.querySelector<HTMLButtonElement>('[data-theme-toggle]')!;
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+  const applyTheme = (dark: boolean) => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    themeColor.content = dark ? '#0c0c0e' : '#fdfdfc';
+    themeButton.setAttribute('aria-pressed', String(dark));
+  };
+  applyTheme(document.documentElement.dataset.theme === 'dark');
+  themeButton.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme !== 'dark');
+    try { localStorage.setItem('skillflux-theme', document.documentElement.dataset.theme!); }
+    catch { /* The active page can still switch themes without storage. */ }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'skillflux-theme') applyTheme(event.newValue === 'dark');
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    try { applyTheme(localStorage.getItem('skillflux-theme') === 'dark'); }
+    catch { /* Retain the current theme when storage is unavailable. */ }
+  });
+
   const syncLanguageLinks = () => document.querySelectorAll<HTMLAnchorElement>('[data-language-link]').forEach(link => {
     const target = new URL(link.href); target.search = location.search; target.hash = location.hash; link.href = target.toString();
   });
@@ -90,6 +133,9 @@ const links = [
   };
   menuButton?.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && menuButton?.getAttribute('aria-expanded') === 'true') { setMenu(false); menuButton.focus(); } });
-  document.addEventListener('click', event => { if (event.target instanceof Node && !document.querySelector('.sf-header')?.contains(event.target)) setMenu(false); });
-  window.matchMedia('(min-width: 761px)').addEventListener('change', event => { if (event.matches) setMenu(false); });
+  document.addEventListener('click', event => {
+    if (event.target instanceof Node && !menuButton?.contains(event.target)) setMenu(false);
+  });
+  document.addEventListener('skillflux:search-open', () => setMenu(false));
+  window.matchMedia('(min-width: 816px)').addEventListener('change', event => { if (event.matches) setMenu(false); });
 </script>

@@ -2,17 +2,17 @@
 import TraceDetailPage from "../../../components/TraceDetailPage.astro";
 import { langStaticPaths } from "../../../lib/i18n";
 import { getTraces } from "../../../lib/releases";
+import { trainingTraces } from "../../../lib/training-links";
+import TrainingTracePage from "../../../components/TrainingTracePage.astro";
 
 export function getStaticPaths() {
-  const traces = getTraces();
-  return langStaticPaths().flatMap(({ params, props }) =>
-    traces.map(trace => ({
-      params: { ...params, id: trace.trace_id },
-      props: { ...props, trace },
-    }))
-  );
+  const summaries = trainingTraces();
+  return langStaticPaths().flatMap(({ params, props }) => [
+    ...getTraces().map(trace => ({ params: { ...params, id: trace.trace_id }, props: { ...props, trace, summary: null } })),
+    ...summaries.map(summary => ({ params: { ...params, id: summary.trace_id }, props: { ...props, summary, trace: null } })),
+  ]);
 }
 
-const { trace, lang } = Astro.props;
+const { trace, summary, lang } = Astro.props;
 ---
-<TraceDetailPage trace={trace} lang={lang} />
+{summary ? <TrainingTracePage lang={lang} summary={summary} /> : <TraceDetailPage trace={trace} lang={lang} />}

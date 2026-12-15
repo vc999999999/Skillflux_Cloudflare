@@ -34,7 +34,7 @@ export function getRedirectTarget(pathname: string, redirects: Record<string, st
   return redirects[pathname] ?? redirects[`${pathname.replace(/\/$/, '')}/`];
 }
 
-/** URLs of the archived installer, release pipeline and tool-only guides. They answer 410. */
+/** Removed installers, comparison pages and superseded guides return HTTP 410. */
 export function getGoneRoutes(): GoneRules {
   return {
     exact: [
@@ -42,7 +42,7 @@ export function getGoneRoutes(): GoneRules {
       '/scenarios/connect-a-project/', '/scenarios/maintain-project-skills/',
       ...legacyToolUrls.skillIds.map(id => `/skills/${id}/`),
     ],
-    prefixes: ['/registry/page/', ...legacyToolUrls.skillIds.map(id => `/skills/${id}/versions/`)],
+    prefixes: ['/best/', '/compare/', '/alternatives/', '/registry/page/', ...legacyToolUrls.skillIds.map(id => `/skills/${id}/versions/`)],
   };
 }
 

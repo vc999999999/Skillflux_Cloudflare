@@ -1,0 +1,90 @@
+---
+import { evidenceLabel } from '../lib/training-availability';
+import { trainingEntries } from '../lib/search-index';
+import { profileIndex } from '../lib/training-filters';
+import { localizePath, type Language } from '../lib/i18n';
+import type { TrainingRelease } from '../lib/training-schema';
+import Icon from './Icon.astro';
+
+type Props = { release: TrainingRelease; lang: Language; featured?: boolean };
+const { release, lang, featured = false } = Astro.props;
+const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
+const { entry, card } = release;
+const links = trainingEntries(release, lang);
+const profiles = entry.profiles_summary
+  .map((profile, index) => ({ profile, link: links[index]! }))
+  .filter(({ profile }) => !featured || profile.canTrain)
+  .sort((a, b) => Number(b.profile.canRecommend) - Number(a.profile.canRecommend)
+    || Number(b.profile.canTrain) - Number(a.profile.canTrain));
+const path = localizePath(`/datasets/${entry.slug}/`, lang);
+---
+<article class="training-card" data-training-card>
+  <div class="metadata">
+    <span><Icon name="layers" size={16} /> {entry.capabilities.map(cap => cap.name[lang]).join(' · ')}</span>
+    <span class="version"><code>v{entry.version}</code>
+      {!featured && <a class="versions" href={path}>{t('Version history', '版本历史')}<Icon name="arrow" size={14}/></a>}
+    </span>
+  </div>
+  {entry.status === 'superseded' && <strong>{t('Superseded version', '已替代版本')}</strong>}
+  <h3>{entry.title[lang]}</h3>
+  <p>{card.task[lang]} {card.description[lang]}</p>
+  <div class="terms">
+    <span>{entry.requires_original_skill ? t('Requires original Skill', '依赖原 Skill') : t('No original Skill needed', '无需原 Skill')}</span>
+    <span>{entry.license}</span>
+    {!entry.allowed_uses.training && <span>{t('Training prohibited', '未获训练授权')}</span>}
+  </div>
+  <ul>
+    {profiles.map(({ profile, link }) => (
+      <li data-profile-index={!featured ? JSON.stringify(profileIndex(entry, profile, link)) : undefined}>
+        <span class:list={['evidence', profile.canRecommend && 'verified']}>
+          <Icon name={profile.canRecommend ? 'shield' : profile.canTrain ? 'check' : 'layers'} size={17} />
+          {evidenceLabel(profile.evidence_level, lang)}
+          {profile.evidence_level === 'load_verified' && t(' · Training untested', ' · 训练未实测')}
+          {profile.evidence_level === 'train_verified' && t(' · Transfer unverified', ' · 未证实迁移')}
+        </span>
+        <span class="model">{profile.base_model} <code>@{profile.revision}</code><span>{profile.method}</span></span>
+        <a data-version-link href={link.href} aria-label={`${t('View version','查看版本')} ${entry.version} · ${profile.base_model} · ${profile.profile_id}`}>{t('View version', '查看版本')}<Icon size={16} /></a>
+      </li>
+    ))}
+  </ul>
+</article>
+<style>
+  .training-card { --inset: clamp(16px, 2.1vw, 24px); min-width: 0; overflow-wrap: anywhere; background: var(--panel); padding: 0 var(--inset); border: 1px solid var(--panel-line); border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); container-type: inline-size; }
+  .metadata, .terms { display: flex; gap: 6px 10px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+  .metadata { justify-content: space-between; margin: 8px 0 5px; align-items: center; min-height: 44px; }
+  .metadata span, .evidence, a { display: inline-flex; align-items: center; gap: 8px; }
+  .metadata .version { gap: 16px; }
+  code { font: 400 .77rem var(--font-mono); color: var(--faint); }
+  strong { color: var(--warn); font-size: .84rem; }
+  h3 { margin: 0; font-size: 1.35rem; line-height: 1.3; letter-spacing: -.03em; font-weight: 600; }
+  p { margin: 8px 0 14px; font-size: .9rem; line-height: 1.65; color: var(--muted); max-width: 78ch; }
+  .terms span { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; background: var(--cream); }
+  ul { margin: 20px calc(-1 * var(--inset)) 0; list-style: none; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 12px var(--inset); border-top: 1px solid var(--line); font-size: .86rem; line-height: 1.55; }
+  .model { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; flex: 1 1 190px; font-weight: 550; order: -1; }
+  .model > span { font-weight: 400; color: var(--muted); font-size: .79rem; }
+  .evidence { color: var(--muted); font-size: .8rem; }
+  .evidence :global(svg) { flex-shrink: 0; }
+  .verified { color: var(--green); }
+  a { min-height: 44px; color: var(--ink); text-decoration: none; font-weight: 500; }
+  a:hover { color: var(--accent); }
+  [data-version-link] { justify-content: center; border: 1px solid var(--panel-line); border-radius: var(--radius-md); background: var(--control); box-shadow: var(--control-edge); padding: 8px 14px; transition: border-color .16s, transform .16s; }
+  [data-version-link]:hover { border-color: var(--line-strong); color: var(--ink); }
+  [data-version-link]:active { transform: translateY(1px); }
+  [data-version-link] :global(svg) { transition: transform .16s; }
+  [data-version-link]:hover :global(svg) { transform: translateX(2px); }
+  .versions { color: var(--muted); font-size: .77rem; gap: 3px; }
+  @container (max-width: 630px) {
+    li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding-block: 14px; }
+    .model { grid-column: 1; }
+    .evidence { grid-column: 1; }
+    li a { grid-column: 2; grid-row: 1 / 3; }
+  }
+  @container (max-width: 400px) {
+    h3 { font-size: 1.15rem; }
+    .metadata { gap: 0 10px; }
+    .metadata .version { gap: 8px; }
+    li { grid-template-columns: minmax(0, 1fr); padding-bottom: 14px; }
+    li a { grid-column: auto; grid-row: auto; margin-top: 6px; }
+  }
+</style>

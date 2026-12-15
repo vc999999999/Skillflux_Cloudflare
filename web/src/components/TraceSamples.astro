@@ -1,0 +1,71 @@
+---
+import { getSiteBySlug } from '../lib/content';
+import Icon from './Icon.astro';
+import { getSiteCopy, localizePath, type Language } from '../lib/i18n';
+import { linkedPackages, sampleLinks, traceExamples } from '../lib/training-links';
+type Props = { traceId: string; lang: Language };
+const { traceId, lang } = Astro.props;
+const zh = lang === 'zh';
+const records = traceExamples(traceId);
+const summaries = linkedPackages('trace_id', traceId).filter(r => !records.some(row => row.entry === r.entry));
+---
+{(records.length > 0 || summaries.length > 0) && <section class="sample-sources">
+  <h2>{zh ? '关联训练数据' : 'Related training data'}</h2>
+  {summaries.map(({entry}) => <p>
+    <a href={localizePath(`/datasets/${entry.slug}/${entry.version}/`, lang)}>{entry.title[lang]} · v{entry.version}</a>
+    {' · '}{zh ? '未公开对应样本预览' : 'No public preview for this sample'}
+  </p>)}
+  {records.map(({ entry, lineage, labels, verification }) => {
+    const source = lineage.source_id && getSiteBySlug(lineage.source_id);
+    return <article data-lineage data-slug={entry.slug} data-version={entry.version} data-sample={lineage.sample_id}>
+      <h3>{entry.title[lang]} · v{entry.version} · <code>{lineage.sample_id}</code></h3>
+      {entry.status === 'superseded' && <strong>{zh ? '已被替代' : 'Superseded'}</strong>}
+      <p>{verification.summary[lang]} {!verification.originals_public && (zh ? '核验结论可查，原件未公开。' : 'The original material is restricted.')}</p>
+      <p>{lineage.independent_replay ? (zh ? '独立重放已通过' : 'Independent replay passed') : (zh ? '独立重放未确认' : 'Replay unverified')}</p>
+      <details>
+        <summary>{zh ? '学习目标与来源' : 'Targets and source'}</summary>
+        <p>{zh ? '转换版本' : 'Transformation'} {lineage.transformation_version}</p>
+        <p>{zh ? '目标消息' : 'Target messages'} {labels.target_message_indices.join(', ') || (zh ? '无' : 'None')} · {zh ? '目标调用' : 'Target calls'} {labels.target_call_ids.join(', ') || (zh ? '无' : 'None')}</p>
+        {labels.excluded_calls.map(call => <p><code>{call.call_id}</code> · {zh ? '仅作上下文' : 'Context only'} · {call.reason}</p>)}
+        <div class="relations">
+          {source && <a data-source-link href={localizePath(`/resource/${source.resourceSlug}/`, lang)}>{getSiteCopy(source, lang).name}</a>}
+          {lineage.skill_id && <a href={localizePath(`/skills/${lineage.skill_id}/`, lang)}>{zh ? 'Skill 报告' : 'Skill report'}</a>}
+        </div>
+      </details>
+      <div class="relations">
+        {sampleLinks(entry, lineage.sample_id).map(({profile, href}) =>
+          <a class="button secondary" data-sample-link={profile} href={localizePath(href, lang)}>{zh ? '查看样本' : 'View sample'} · {profile} <Icon size={16} /></a>)}
+      </div>
+    </article>;
+  })}
+</section>}
+<script>
+  function selectSample() {
+    const query = new URLSearchParams(location.search);
+    const samples = [...document.querySelectorAll<HTMLElement>('[data-lineage]')];
+    samples.forEach(item => item.querySelector('[data-sample-link][aria-current]')?.removeAttribute('aria-current'));
+    const selected = samples.find(item =>
+      item.dataset.slug === query.get('dataset') && item.dataset.version === query.get('version') &&
+      location.hash === '#sample-' + item.dataset.sample);
+    if (!selected) return;
+    const link = [...selected.querySelectorAll('a')].find(a => a.dataset.sampleLink === query.get('profile'));
+    if (link) link.setAttribute('aria-current', 'true');
+    selected.scrollIntoView();
+  }
+  selectSample();
+  window.addEventListener('hashchange', selectSample);
+</script>
+<style>
+  .sample-sources { margin: 20px 0 32px; overflow-wrap: anywhere; }
+  .sample-sources h2 { font-size: 1.4rem; letter-spacing: -.025em; font-weight: 560; }
+  article { border: 1px solid var(--panel-line); border-radius: var(--radius-lg); background: var(--panel); padding: clamp(16px, 2.5vw, 28px); margin-top: 18px; scroll-margin-top: 90px; }
+  article h3 { margin: 0 0 16px; font-size: 1rem; font-weight: 560; border-bottom: 1px solid var(--line); padding-bottom: 15px; }
+  article h3 code { color: var(--faint); font: 400 .81rem var(--font-mono); }
+  article p { margin: 6px 0; line-height: 1.65; color: var(--muted); font-size: .92rem; }
+  summary { cursor: pointer; font-size: .88rem; padding: 12px 0; }
+  summary::marker { color: var(--accent); }
+  article:has([aria-current="true"]) { border-color: var(--line-hover); }
+  .relations { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .relations a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; white-space: normal; }
+  .relations .button[aria-current] { border-color: var(--primary); color: var(--ink); box-shadow: 0 0 0 3px var(--accent-subtle); }
+</style>

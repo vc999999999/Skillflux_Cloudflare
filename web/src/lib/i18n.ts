@@ -171,8 +171,8 @@ export const pageCopy: Record<Language, PageCopy> = {
   zh: {
     htmlLang: "zh-CN",
     locale: "zh-CN",
-    siteDescription: "Agent Skill 黄页与实测数据：按任务找 Skill，按类型找市场、官方合集与开源仓库；每个条目链接原始出处，体检数据以 CC BY 4.0 公开。",
-    titleSuffix: "想给你的 Agent 增加什么能力？· 功能黄页",
+    siteDescription: "查找教小模型专业技能的训练数据，按模型修订核对工具依赖、许可与训练效果。浏览 Skill 网站和运行证据，追溯每个示例的来源。",
+    titleSuffix: "让你的小模型学会专业技能",
     nav: {
       homeLabel: "SkillFlux 首页",
       directory: "目录",
@@ -329,8 +329,8 @@ export const pageCopy: Record<Language, PageCopy> = {
   en: {
     htmlLang: "en",
     locale: "en",
-    siteDescription: "Agent skill directory and open test data: find skills by task and their sources by type — marketplaces, vendor collections and open-source repos. Every entry links to the original; health check data is open under CC BY 4.0.",
-    titleSuffix: "Capabilities to Add to Your AI Agent",
+    siteDescription: "Explore training data for small models. Check model revisions, tools, licenses and results, then trace examples back to their runs and skill sources.",
+    titleSuffix: "Teach your small model a practical skill",
     nav: {
       homeLabel: "SkillFlux home",
       directory: "Directory",

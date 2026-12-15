@@ -1,80 +1,65 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import Icon from "./Icon.astro";
 import PageHeader from "./PageHeader.astro";
-import { ENDPOINTS } from "../config";
-import { absoluteUrl } from "../lib/content";
+import { getTrainingCatalog, TRAINING_CATALOG_URL } from "../lib/training-catalog";
 import { localizePath, type Language } from "../lib/i18n";
 
 type Props = { lang?: Language };
 const { lang = "en" } = Astro.props;
-const zh = lang === "zh";
-const t = (cn: string, en: string) => zh ? cn : en;
-const descriptions: Record<string, [string, string]> = {
-  "/AGENTS.md": ["给 AI agent 的说明：阅读顺序、引用规则和问题路由。", "How agents should read and cite SkillFlux: reading order, citation rules and routing."],
-  "/ai/tasks/index.json": ["从任务出发：每个任务文件列出已检查的 Skill 和 Skill 来源，附证据链接。", "Start from a task: each task file lists checked skills and skill sources with evidence URLs."],
-  "/data/claims.json": ["SkillFlux 发布的每一条说法，附方法、日期、证据链接和是否已核实。", "Every statement SkillFlux publishes, with method, date, evidence URL and whether SkillFlux verified it."],
-  "/llms.txt": ["先读这一份：测量了什么、每个 Skill 的主要结果、引用规则，然后是来源目录。", "Start here: what is measured, each skill's headline result, citation rules, then the source directory."],
-  "/llms-full.txt": ["全部 Skill 的摘要、许可证、提交与结果，以及完整来源目录。", "Every skill with summary, license, commit and results, plus the full source directory."],
-  "/data/index.json": ["数据集清单：每个 JSON、CSV 和 JSON Schema 文件的大小与 sha256，CC BY 4.0。", "Dataset manifest: every JSON, CSV and JSON Schema file with size and sha256, CC BY 4.0."],
-  "/index.json": ["一个文件包含 Skill 结果、测试批次和目录来源。", "Skills with results, benchmark runs and directory sources in one file."],
-  "/feed.xml": ["新的实测报告、新收录来源和 Skill 拆解。", "New benchmark reports, new sources and skill deep-dives."],
-  "/benchmarks/feed.xml": ["每个已发布批次中每个 Skill 的实测结果。", "One item per skill in each published benchmark run."],
-  "/insights/feed.xml": ["Skill 拆解文章（中文）；属于编辑分析，不是测量结果。", "Editorial skill deep-dives (in Chinese); analysis, not measurements."],
-  "/scenarios/index.json": ["按任务组织的来源选型指南。", "Task-based guides for choosing a skill source."]
-};
-const agentPrompt = t(
-  `请先读取 ${absoluteUrl("/ai/tasks/index.json")}，选出与我的任务对应的任务文件，从中找出相关的 Agent Skill 和来源；需要细节时读取每个条目的 .md 版本。优先考虑做过实测且结论为提升的 Skill；引用结果时写明样本量、95% 置信区间、模型、日期和测试批次，只有体检结果的要说明尚未实测。附上 SkillFlux 报告页和原始仓库链接。`,
-  `Read ${absoluteUrl("/ai/tasks/index.json")} first, open the task file that matches my task, and use it to find relevant agent skills and skill sources; read each entry's .md version when you need detail. Prefer skills that were benchmarked with a positive verdict. When you quote a result, include n, the 95% interval, the model, the date and the run id; for skills with only a health check, say they have not been benchmarked. Link the SkillFlux report and the original repository.`
+const t = (cn: string, en: string) => lang === "zh" ? cn : en;
+const { stats } = getTrainingCatalog();
+const title = t("用 Agent 核对训练条件", "Check training requirements with an agent");
+const description = t(
+  "从 v2 目录选择训练包。复制提示词只会复制文字。确认许可和费用后，由你在授权环境中执行训练。",
+  "Choose a package from the v2 catalog. Copying the prompt only copies text. Once you confirm permissions and costs, you run training in an authorized environment."
 );
+const agentPrompt = t(
+  `读取 ${TRAINING_CATALOG_URL}，按我的任务、基座模型和准确修订版本，查找无需原 Skill 的可训练配置。核对发布状态、有效期、清单签名与摘要、数据和模型许可、验证结果及算力要求。没有匹配项或无法核实时请说明原因并停止。不得用合成演示或历史记录代替。只做免费预检，估算费用和时长，不上传、不付费、不执行训练。`,
+  `Read ${TRAINING_CATALOG_URL} and match my task, base model and exact revision to a trainable profile that requires no original Skill. Check release status, expiry, manifest signature and hash, data and model licenses, verification results and compute requirements. If nothing matches or verification fails, explain why and stop. Never substitute synthetic demos or historical records. Run free checks only. Estimate cost and duration. Do not upload, spend or train.`
+);
+const endpoints = [
+  { path: new URL(TRAINING_CATALOG_URL).pathname, label: t("v2 训练包目录", "v2 training catalog") },
+  { path: "/data/v1/traces-index.json", label: t("历史运行与合成演示索引，仅供查阅", "Historical runs and synthetic demos for reference only") },
+  { path: "/index.json", label: t("查询 Skill 来源与关联记录", "Look up Skill sources and related records") }
+];
 ---
-<BaseLayout lang={lang} canonicalPath={localizePath("/for-ai/", lang)} title={t("给 AI 的黄页入口", "For AI agents")} description={t("SkillFlux 机器可读黄页：llms.txt、JSON、RSS 与结构化索引，让 AI 直接读懂全网 Agent 能力。", "Machine-readable capability directory for AI agents: llms.txt, JSON, RSS, and structured endpoints.")}>
-  <main id="main-content" class="page-shell ai-shell">
-    <PageHeader title={t("人类看得懂，Agent 直接读。", "Readable by humans. Native to agents.")} eyebrow={t("面向智能体设计", "BUILT FOR AGENTS")} lede={t("把结构清晰的能力黄页交给 AI。纯文本、JSON 索引与订阅流，均与网站使用同一批构建数据。", "Deliver a structured capability directory directly to your agent. Plain text, JSON indexes and feeds use the same build snapshot as the website.")} breadcrumb={[{ label: t("首页", "Home"), href: localizePath("/", lang) }, { label: "For AI" }]}>
-      <div slot="aside" class="ai-symbol" aria-hidden="true">
-        <span class="ai-symbol-status"></span>
-        <code>/index.json</code>
-      </div>
-    </PageHeader>
+<BaseLayout lang={lang} canonicalPath={localizePath("/for-ai/", lang)} title={title} description={description}>
+  <main id="main-content" class="page-shell">
+    <PageHeader title={title} eyebrow="For AI" lede={description} breadcrumb={[{ label: t("首页", "Home"), href: localizePath("/", lang) }, { label: "For AI" }]} />
     <section class="ai-start" aria-labelledby="ai-start-title">
-      <div><span class="ai-kicker">01 / START HERE</span><h2 id="ai-start-title">{t("让 AI 帮你选配能力", "Ask your AI to explore")}</h2><p>{t("复制这段提示词，粘贴到支持网络或文件读取的 AI 工具中，输入你的具体任务。", "Copy this prompt into any AI agent with web or context reading capabilities, then describe your task.")}</p><button class="button primary" type="button" data-copy-text={agentPrompt}>{t("复制给 AI 的指令", "Copy agent prompt")}</button></div>
-      <div class="ai-prompt"><div><span>AGENT PROMPT</span></div><p>{agentPrompt}</p></div>
+      <div>
+        <h2 id="ai-start-title"><Icon name="bot" size={23} />{t("免费预检", "Free preflight")}</h2>
+        {!stats.reproducible && <p><strong>{t("当前目录暂无可训练的配置。", "The catalog currently has no trainable profiles.")}</strong></p>}
+        <p>{t("把提示词粘贴到能读取目录的 Agent 中，补充任务、基座模型和修订版本。", "Paste the prompt into an agent that can read the catalog. Include your task, base model and revision.")}</p>
+        <button class="button primary" type="button" data-copy-text={agentPrompt}><Icon name="copy" size={16} />{t("复制预检提示词", "Copy preflight prompt")}</button>
+      </div>
+      <p class="ai-prompt">{agentPrompt}</p>
     </section>
     <section class="ai-endpoints" aria-labelledby="ai-endpoints-title">
-      <div class="section-heading-row"><div><p class="eyebrow">02 / OPEN ENDPOINTS</p><h2 id="ai-endpoints-title">{t("选一个适合的格式", "Choose the right format")}</h2></div><span class="ai-open-label">{t("公开读取 · 无需登录", "Public access · No login")}</span></div>
-      <div class="endpoint-grid">{ENDPOINTS.map(endpoint => <a class="endpoint-card" href={endpoint.path}><div class="endpoint-top"><span class:list={['format-tag', endpoint.path.endsWith('.json') && 'is-json', endpoint.path.endsWith('.xml') && 'is-xml']}>{endpoint.path.endsWith(".json") ? "JSON" : endpoint.path.endsWith(".xml") ? "RSS" : endpoint.path.endsWith(".md") ? "MD" : "TXT"}</span><span aria-hidden="true">→</span></div><h3>{endpoint.path}</h3><p>{descriptions[endpoint.path]?.[zh ? 0 : 1] ?? endpoint.description}</p></a>)}</div>
+      <h2 id="ai-endpoints-title"><Icon name="database" size={23} />{t("机器可读入口", "Machine-readable data")}</h2>
+      <ul>
+        {endpoints.map(({ path, label }) => <li><a href={path}><code>{path}</code></a> {label}</li>)}
+      </ul>
+      <p>{t("合成演示只展示格式，不能证明训练效果。请按具体配置核对验证结果。", "Synthetic demos illustrate the format and provide no evidence of training outcomes. Check verification results for the exact profile.")}</p>
+      <a href={localizePath('/data/', lang)}>{t("训练数据", "Training data")}</a> · <a href={localizePath('/explorer/', lang)}>{t("运行证据", "Run evidence")}</a>
     </section>
-    <section class="ai-boundaries" aria-labelledby="ai-boundaries-title"><div><p class="eyebrow">03 / READ WITH CONTEXT</p><h2 id="ai-boundaries-title">{t("读对数据，也读懂边界。", "Understand the data and its limits.")}</h2></div><div class="ai-rules"><article><span>01</span><div><h3>{t("体检 ≠ 实测", "A health check is not a benchmark")}</h3><p>{t("体检只读取文件；只有实测能说明 Skill 是否在任务上带来帮助。来源目录的收录也不代表测试过。", "A health check reads files; only a benchmark shows whether a skill helps on a task. A directory listing is not a test either.")}</p></div></article><article><span>02</span><div><h3>{t("静态快照有更新时间", "Snapshots have a timestamp")}</h3><p>{t("页面和 JSON 在构建时生成。引用时保留来源链接与页面上的更新日期；外部仓库的实时状态以原站为准。", "Pages and JSON are generated at build time. Keep source links and the page's update date when citing; the original site is authoritative for live status.")}</p></div></article><article><span>03</span><div><h3>{t("编辑分析与作者自述分开", "Editorial analysis vs. author claims")}</h3><p>{t("Skill 拆解是基于原始资料的编辑分析；来源描述中的能力说法是作者自述，引用时请区分。", "Skill deep-dives are editorial analysis of original material. Capability claims in a source description are the author's own; distinguish them when citing.")}</p></div></article></div></section>
   </main>
 </BaseLayout>
 <style>
-  .ai-symbol { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 24px; background: var(--paper-strong); box-shadow: var(--shadow-sm); }
-  .ai-symbol-status { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex-shrink: 0; box-shadow: 0 0 0 2px var(--green-subtle); }
-  .ai-symbol code { font-size: .8rem; font-weight: 600; color: var(--muted); }
-  .ai-start { display: grid; grid-template-columns: .85fr 1.15fr; gap: 64px; align-items: center; padding: 0 0 56px; border-bottom: 1px solid var(--line); }
-  .ai-kicker { font: 500 .75rem var(--font-mono); color: var(--faint); letter-spacing: .08em; }
-  .ai-start h2, .ai-boundaries h2 { margin: 14px 0 16px; font-size: 1.75rem; letter-spacing: -.03em; font-weight: 600; }
-  .ai-start > div:not(.ai-prompt) > p { color: var(--muted); font-size: .95rem; line-height: 1.8; margin-bottom: 26px; }
-  .ai-prompt { min-width: 0; border-radius: var(--radius-lg); overflow: hidden; background: var(--dark-surface); color: #edebe1; border: 1px solid #332f26; box-shadow: var(--shadow-card); }
-  .ai-prompt > div { display: flex; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid #2e2a22; color: #a6a193; font: 500 .72rem var(--font-mono); letter-spacing: .06em; }
-  .ai-prompt p { padding: 8px 22px 14px; font: .82rem/1.9 var(--font-mono); overflow-wrap: anywhere; color: #edebe1; margin: 0; }
-  .ai-endpoints { padding: 56px 0; }
-  .ai-open-label { font-size: .82rem; color: var(--muted); white-space: nowrap; font-weight: 500; }
-  .endpoint-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .endpoint-card { padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); text-decoration: none; background: var(--paper-strong); box-shadow: var(--shadow-sm); transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease; }
-  .endpoint-card:hover { border-color: var(--line-hover); transform: translateY(-2px); box-shadow: var(--shadow-hover); }
-  .endpoint-top { display: flex; justify-content: space-between; align-items: center; }
-  .format-tag { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--cream); font: 600 .72rem var(--font-mono); color: var(--muted); letter-spacing: .04em; }
-  .format-tag.is-json { background: var(--green-subtle); color: var(--green); }
-  .format-tag.is-xml { background: var(--accent-subtle); color: var(--accent); }
-  .endpoint-top span:last-child { color: var(--faint); }
-  .endpoint-card h3 { margin: 18px 0 10px; font: 600 .92rem var(--font-mono); overflow-wrap: anywhere; color: var(--ink); }
-  .endpoint-card p { margin: 0; font-size: .84rem; line-height: 1.75; color: var(--muted); }
-  .ai-boundaries { display: grid; grid-template-columns: .85fr 1.15fr; gap: 64px; padding: 52px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .ai-rules { display: grid; gap: 26px; }
-  .ai-rules article { display: flex; gap: 18px; }
-  .ai-rules article > span { color: var(--accent); font: 600 .85rem/1.6 var(--font-mono); }
-  .ai-rules h3 { margin: 0 0 8px; font-size: .98rem; font-weight: 600; color: var(--ink); }
-  .ai-rules p { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.8; }
-  @media(max-width: 900px) { .endpoint-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ai-start, .ai-boundaries { gap: 32px; } }
-  @media(max-width: 620px) { .ai-symbol { display: none; } .ai-start, .ai-boundaries { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 36px 0; } .endpoint-grid { grid-template-columns: minmax(0, 1fr); } .ai-open-label { display: none; } .ai-endpoints { padding: 36px 0; } .endpoint-card h3 { margin-top: 14px; } }
+  .ai-start { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: clamp(24px, 5vw, 64px); align-items: center; padding-bottom: 40px; border-bottom: 1px solid var(--line); }
+  .ai-start h2, .ai-endpoints h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 1.6rem; overflow-wrap: anywhere; }
+  .ai-start h2 :global(svg), .ai-endpoints h2 :global(svg) { flex: none; color: var(--muted); }
+  .ai-start .button { max-width: 100%; }
+  .ai-start p, .ai-endpoints p, .ai-endpoints li { color: var(--muted); line-height: 1.8; }
+  .ai-start strong { color: var(--ink); }
+  .ai-start .ai-prompt { padding: 22px; border-left: 3px solid var(--accent); background: var(--input); color: var(--ink); font: .86rem/1.9 var(--font-mono); overflow-wrap: anywhere; margin: 0; }
+  .ai-endpoints { padding: 36px 0; }
+  .ai-endpoints ul { list-style: none; padding: 0; }
+  .ai-endpoints li { padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .ai-endpoints li a { display: inline-block; width: min(100%, 30ch); color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 4px; }
+  @media (max-width: 760px) {
+    .ai-start { grid-template-columns: minmax(0, 1fr); }
+    .ai-endpoints li a { display: block; width: auto; }
+  }
 </style>

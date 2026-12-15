@@ -1,4 +1,5 @@
 ---
+import Icon from './Icon.astro';
 import { getCollection } from "astro:content";
 import { SITE } from "../config";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -78,7 +79,7 @@ const jsonLd = [
           </p>
           <h2 lang={HREFLANG[entry.data.lang]}>{entry.data.title}</h2>
           <p class="insight-card-desc" lang={HREFLANG[entry.data.lang]}>{entry.data.description}</p>
-          <span class="insight-card-more">{copy.insightsPage.readMore} →</span>
+          <span class="insight-card-more">{copy.insightsPage.readMore} <Icon size={15} /></span>
         </a>
       ))}
     </section>

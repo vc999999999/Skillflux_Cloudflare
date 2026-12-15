@@ -34,11 +34,20 @@ export async function buildDeployment(outDir: string): Promise<void> {
     }
   }
   const sorted = Object.entries(redirects).sort(([a], [b]) => a.localeCompare(b));
+  const { files } = JSON.parse(await readFile(resolve(dist, 'data/index.json'), 'utf8')) as {
+    files: {path: string; contentType: string}[];
+  };
+  const { datasets } = JSON.parse(await readFile(resolve(dist, 'data/v2/catalog.json'), 'utf8')) as {
+    datasets: {slug: string; version: string; status: string}[];
+  };
+  const mediaTypes = Object.fromEntries(files.filter(file => /^\/data\/v[12]\//.test(file.path)).map(file => [file.path, file.contentType]));
+  const withdrawn = datasets.filter(item => item.status === 'withdrawn').map(item => `/data/v2/datasets/${item.slug}/${item.version}/`);
   await writeFile(resolve(dist, '.assetsignore'), '_worker.js\n');
   await build({
     entryPoints: [resolve(webRoot, 'edge/worker.ts')],
     outfile: resolve(dist, '_worker.js'), bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
-    define: { __SEO_REDIRECTS__: JSON.stringify(redirects), __SEO_PAGES__: JSON.stringify(pages), __SEO_GONE__: JSON.stringify(getGoneRoutes()) },
+    define: { __SEO_REDIRECTS__: JSON.stringify(redirects), __SEO_PAGES__: JSON.stringify(pages), __SEO_GONE__: JSON.stringify(getGoneRoutes()),
+      __DATA_TYPES__: JSON.stringify(mediaTypes), __WITHDRAWN__: JSON.stringify(withdrawn) },
     minify: true
   });
   console.log(`Generated HTTP redirects (${sorted.length}) and edge indexing rules.`);

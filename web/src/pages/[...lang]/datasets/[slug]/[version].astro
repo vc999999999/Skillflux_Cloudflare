@@ -1,18 +1,22 @@
 ---
 import DatasetVersionPage from "../../../../components/DatasetVersionPage.astro";
+import TrainingVersionPage from "../../../../components/TrainingVersionPage.astro";
+import TrainingWithdrawalPage from "../../../../components/TrainingWithdrawalPage.astro";
 import { langStaticPaths } from "../../../../lib/i18n";
-import { getDatasetVersions } from "../../../../lib/releases";
+import { datasetRoutes } from "../../../../lib/dataset-routes";
 
 export function getStaticPaths() {
-  const versions = getDatasetVersions();
+  const { versions } = datasetRoutes();
   return langStaticPaths().flatMap(({ params, props }) =>
-    versions.map(dataset => ({
-      params: { ...params, slug: dataset.slug, version: dataset.version },
-      props: { ...props, dataset },
+    versions.map(version => ({
+      params: { ...params, ...version.params },
+      props: { ...props, ...version.props },
     }))
   );
 }
 
-const { dataset, lang } = Astro.props;
+const { route, lang } = Astro.props;
 ---
-<DatasetVersionPage dataset={dataset} lang={lang} />
+{route.format === 'v1' ? <DatasetVersionPage dataset={route.dataset} lang={lang} />
+  : 'release' in route ? <TrainingVersionPage release={route.release} lang={lang} />
+  : <TrainingWithdrawalPage entry={route.entry} lang={lang} />}

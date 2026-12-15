@@ -1,76 +1,113 @@
 ---
-import { DEFAULT_LANGUAGE, type Language } from '../lib/i18n';
+import Icon from './Icon.astro';
+import { DEFAULT_LANGUAGE, localizePath, type Language } from '../lib/i18n';
 type Props = { lang?: Language };
 const { lang = DEFAULT_LANGUAGE } = Astro.props;
 const zh = lang === 'zh';
+const catalogPath = localizePath('/data/', lang);
+const shortcuts = ['xlsx', zh ? '公式检查' : 'Formula checks', zh ? '错误修复' : 'Error recovery'];
 ---
-<button class="sf-search-trigger" type="button" data-sf-search-trigger aria-label={zh ? '搜索 Skill、来源、对比与文章' : 'Search skills, sources, comparisons and articles'} aria-haspopup="dialog" aria-controls="sf-search-dialog">
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+<button class="sf-search-trigger search" type="button" data-search data-sf-search-trigger aria-label={zh ? '搜索训练数据、运行证据、Skill 与来源' : 'Search training data, runs, skills and sources'} aria-haspopup="dialog" aria-controls="sf-search-dialog">
+  <Icon name="search" size={15} />
   <span>{zh ? '搜索' : 'Search'}</span><kbd data-sf-shortcut>⌘ K</kbd>
 </button>
 <dialog class="sf-search-dialog" id="sf-search-dialog" aria-label={zh ? '站内搜索' : 'Search SkillFlux'} data-lang={lang}>
-  <div class="sf-search-top">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-    <label class="sr-only" for="sf-search-input">{zh ? '搜索 Skill、来源、对比与文章' : 'Search skills, sources, comparisons and articles'}</label>
-    <input id="sf-search-input" class="sf-search-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="sf-search-results" aria-describedby="sf-search-status" placeholder={zh ? '搜索 Skill、来源、对比…' : 'Search skills, sources, comparisons…'} maxlength="200" autocomplete="off" spellcheck="false" autofocus />
-    <button class="sf-search-close" type="button" data-sf-search-close aria-label={zh ? '关闭搜索' : 'Close search'}>ESC</button>
+  <form class="sf-search-top hero-search" role="search" action={catalogPath} method="get">
+    <Icon name="search" size={17} />
+    <label class="sr-only" for="sf-search-input">{zh ? '搜索训练数据、运行证据、Skill 与来源' : 'Search training data, runs, skills and sources'}</label>
+    <input id="sf-search-input" class="sf-search-input" type="search" name="q" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sf-search-results" aria-describedby="sf-search-status" placeholder={zh ? '想让模型学会什么？' : 'Find a skill or task'} maxlength="200" autocomplete="off" spellcheck="false" required autofocus />
+    <button type="submit" aria-label={zh ? '搜索' : 'Search'}><Icon name="corner-down-left" size={17} /></button>
+    <button class="sf-search-close" type="button" data-sf-search-close data-close aria-label={zh ? '关闭搜索' : 'Close search'}><Icon name="x" size={17} /></button>
+  </form>
+  <div class="hero-examples terms">
+    {shortcuts.map(term => <a href={catalogPath + '?' + new URLSearchParams({ q: term })}><Icon name="search" size={15} />{term}<Icon name="arrow-up-right" size={15} /></a>)}
   </div>
-  <div class="sf-search-content">
+  <div class="sf-search-content" hidden>
     <p id="sf-search-status" class="sf-search-status" role="status" aria-live="polite"></p>
-    <button class="sf-search-retry" type="button" hidden>{zh ? '重新加载' : 'Try again'}</button>
+    <button class="sf-search-retry button primary" type="button" hidden>{zh ? '重新加载' : 'Try again'}</button>
     <ul id="sf-search-results" class="sf-search-results" role="listbox" aria-label={zh ? '搜索结果' : 'Search results'}></ul>
   </div>
-  <div class="sf-search-bottom"><span><kbd>↑</kbd> <kbd>↓</kbd> {zh ? '选择' : 'select'}<span class="sf-search-hint-gap"><kbd>↵</kbd> {zh ? '打开' : 'open'}</span></span><span>{zh ? '搜索整个 SkillFlux' : 'Search all of SkillFlux'}</span></div>
+  <div class="sf-search-bottom" hidden><span><kbd>↑</kbd> <kbd>↓</kbd> {zh ? '选择' : 'select'}<span class="sf-search-hint-gap"><kbd>↵</kbd> {zh ? '打开' : 'open'}</span></span><a href={catalogPath} data-training-search>{zh ? '在训练目录中查看' : 'View in training catalog'} <Icon name="arrow-right" size={16} /></a></div>
 </dialog>
 
 <style>
-  .sf-search-trigger { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; color: var(--muted); background: var(--paper-strong); border: 1px solid var(--line); border-radius: var(--radius-md); font: inherit; font-size: 12px; line-height: 1.4; cursor: pointer; white-space: nowrap; transition: all .15s ease; }
-  .sf-search-trigger:hover { color: var(--ink); border-color: var(--line-hover); background: var(--paper); }
-  .sf-search-trigger kbd { margin-left: 8px; color: var(--faint); font: 500 10px var(--font-mono); background: var(--cream); border: 1px solid var(--line); padding: 1px 5px; border-radius: 3px; }
-  .sf-search-dialog { box-sizing: border-box; position: fixed; inset: 12vh auto auto 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 32px)); max-height: min(620px, 78dvh); padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--paper-strong); box-shadow: 0 20px 60px rgba(23, 21, 15, 0.12); overflow: hidden; }
-  .sf-search-dialog::backdrop { background: var(--line-hover); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .sf-search-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px 0 13px; min-height: 34px; color: var(--muted); background: var(--input); border: 0; border-radius: 20px; font: inherit; white-space: nowrap; transition: background-color .14s, transform .15s; }
+  .sf-search-trigger:hover { background: var(--hov); }
+  .sf-search-trigger kbd { font: 500 11px Geist, sans-serif; background: var(--page); border: 1px solid var(--line); border-radius: 5px; margin-left: 13px; padding: 1px 5px; }
+  .sf-search-trigger:active, .sf-search-top button:active { transform: scale(.975); }
+  .sf-search-dialog { position: fixed; inset: min(24vh, 200px) 0 auto; width: min(540px, 92vw); max-width: 92vw; max-height: min(620px, 71dvh); padding: 0; margin: 0 auto; border: 1px solid var(--line); border-radius: 16px; color: var(--fg); background: var(--paper); font: 400 15px/1.5 Geist, "PingFang SC", "Microsoft YaHei", sans-serif; box-shadow: 0 25px 120px var(--shadow); overflow: hidden; }
+  .sf-search-dialog::backdrop { background: #14141750; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+  @media (prefers-reduced-transparency: reduce) {
+    .sf-search-dialog::backdrop { background: var(--page); backdrop-filter: none; }
+  }
   .sf-search-dialog[open] { display: flex; flex-direction: column; }
-  .sf-search-top { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
-  .sf-search-top > svg { flex-shrink: 0; color: var(--muted); }
-  .sf-search-input { min-width: 0; flex: 1; padding: 0; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.5; box-shadow: none; }
-  .sf-search-input::placeholder { color: var(--faint); }
+  .sf-search-top { display: flex; gap: 14px; align-items: center; min-height: 64px; padding: 0 16px 0 21px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  .sf-search-dialog :global(svg) { display: block; flex: none; }
+  .sf-search-input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; text-overflow: ellipsis; }
+  .sf-search-input::placeholder { color: var(--muted); }
   .sf-search-input::-webkit-search-cancel-button { cursor: pointer; }
-  .sf-search-close { border: 1px solid var(--line); background: var(--paper); padding: 3px 6px; border-radius: var(--radius-sm); color: var(--faint); font: 500 10px var(--font-mono); cursor: pointer; transition: all .15s ease; }
-  .sf-search-close:hover { color: var(--ink); border-color: var(--line-strong); }
-  .sf-search-content { min-height: 160px; padding: 12px 10px 10px; overflow: auto; overscroll-behavior: contain; }
+  .sf-search-top button { display: grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; color: inherit; background: transparent; border-radius: 7px; }
+  .terms { padding: 10px; display: grid; }
+  .terms a { display: flex; align-items: center; padding: 10px 12px; gap: 13px; border-radius: 7px; font-size: 14px; text-decoration: none; }
+  .terms a :global(svg) { color: var(--muted); }
+  .terms a :global(svg:last-child) { margin-left: auto; }
+  .sf-search-top button:hover, .terms a:hover { background: var(--input); }
+  .sf-search-content { min-height: 0; padding: 12px 10px 10px; overflow: auto; overscroll-behavior: contain; }
   .sf-search-status { margin: 0; padding: 6px 12px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
   .sf-search-results { padding: 0; margin: 0; list-style: none; }
   .sf-search-results :global(li) { list-style: none; }
-  .sf-search-results :global(.sf-search-result) { display: flex; align-items: center; gap: 14px; padding: 12px 14px; color: var(--ink); border-radius: var(--radius-md); text-decoration: none; transition: background .12s ease; }
-  .sf-search-results :global(.sf-search-result[aria-selected="true"]), .sf-search-results :global(.sf-search-result:hover) { background: var(--cream); }
+  .sf-search-results :global(.sf-search-result) { display: flex; align-items: center; gap: 14px; padding: 12px 14px; color: var(--fg); border-radius: var(--radius-md); text-decoration: none; transition: background .12s ease; }
+  .sf-search-results :global(.sf-search-result[aria-selected="true"]), .sf-search-results :global(.sf-search-result:hover) { background: var(--input); }
+  .sf-search-results :global(.sf-search-result[aria-selected="true"]) { box-shadow: inset 2px 0 var(--primary); }
+  .sf-search-results :global(.sf-search-result[aria-selected="true"] .sf-search-result-kind) { color: var(--fg); background: var(--page); border-color: var(--line); }
   .sf-search-results :global(.sf-search-result-body) { display: block; min-width: 0; flex: 1; }
-  .sf-search-results :global(.sf-search-result-title) { display: block; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+  .sf-search-results :global(.sf-search-result-title) { display: block; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--fg); }
   .sf-search-results :global(.sf-search-result-description) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
   .sf-search-results :global(.sf-search-result-kind) { flex-shrink: 0; color: var(--muted); font: 500 11px var(--font-mono); border: 1px solid var(--line); padding: 3px 6px; border-radius: var(--radius-sm); background: var(--paper); }
-  .sf-search-bottom { display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); flex-shrink: 0; color: var(--muted); font-size: 11px; background: var(--paper); }
-  .sf-search-bottom kbd { font: 500 11px var(--font-mono); color: var(--ink); padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper-strong); }
+  .sf-search-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 20px; border-top: 1px solid var(--line); flex-shrink: 0; color: var(--muted); font-size: 11px; background: var(--paper); }
+  .sf-search-bottom a { color: var(--fg); text-decoration: none; font-size: 13px; font-weight: 550; min-height: 44px; display: inline-flex; gap: 6px; align-items: center; }
+  .sf-search-bottom a:hover { text-decoration: underline; }
+  .sf-search-bottom kbd { font: 500 11px var(--font-mono); color: var(--fg); padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; background: var(--input); }
   .sf-search-hint-gap { margin-left: 14px; }
-  .sf-search-retry { margin: 4px 10px 20px; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 8px 14px; background: var(--paper-strong); color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; }
+  .sf-search-retry { margin: 4px 10px 20px; font-size: .83rem; }
   .sf-search-retry[hidden] { display: none; }
-  .sf-search-trigger:focus-visible, .sf-search-dialog button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-  @media (max-width: 1150px) { .sf-search-trigger { padding: 6px; background: transparent; border-color: transparent; } .sf-search-trigger span, .sf-search-trigger kbd { display: none; } .sf-search-trigger svg { width: 18px; height: 18px; } }
-  @media (max-width: 600px) { .sf-search-dialog { top: 8vh; max-height: 82dvh; border-radius: 10px; } .sf-search-top { padding: 16px 14px; gap: 10px; } .sf-search-input { font-size: 16px; } .sf-search-bottom { padding: 10px 14px; font-size: 10px; } }
+  .sf-search-trigger:focus-visible, .sf-search-dialog button:focus-visible { outline: 2px solid #898cb2; outline-offset: 3px; }
+  @media (max-width: 815px) {
+    .sf-search-trigger { min-height: 44px; min-width: 44px; color: var(--fg); padding: 0; background: transparent; }
+    .sf-search-trigger span, .sf-search-trigger kbd { display: none; }
+    .sf-search-trigger :global(svg) { width: 18px; height: 18px; }
+    .sf-search-input { font-size: 16px; }
+    .sf-search-top button { min-width: 44px; min-height: 44px; }
+    .terms a { min-height: 44px; }
+  }
+  @media (max-width: 600px), (max-height: 600px) {
+    .sf-search-dialog { top: 5dvh; max-height: 90dvh; }
+    .sf-search-top { padding: 6px 4px 6px 14px; gap: 4px; }
+    .sf-search-bottom { padding: 3px 14px; justify-content: end; }
+    .sf-search-bottom > span { display: none; }
+    .sf-search-results :global(.sf-search-result) { display: block; padding: 10px 12px; }
+    .sf-search-results :global(.sf-search-result-kind) { display: inline-block; margin-top: 8px; }
+    .sf-search-results :global(.sf-search-result-description) { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; } }
 </style>
 
 <script>
-  import { isGlobalSearchEntry, searchGlobalIndex, type GlobalSearchEntry, type SearchKind } from '../lib/global-search';
+  import { isExcelQuery, loadSearchIndex, searchGlobalIndex, type GlobalSearchEntry, type SearchKind } from '../lib/global-search';
 
   const dialog = document.querySelector<HTMLDialogElement>('#sf-search-dialog');
   if (dialog) {
     const input = dialog.querySelector<HTMLInputElement>('#sf-search-input')!;
+    const shortcuts = dialog.querySelector<HTMLElement>('.terms')!;
+    const content = dialog.querySelector<HTMLElement>('.sf-search-content')!;
+    const footer = dialog.querySelector<HTMLElement>('.sf-search-bottom')!;
     const resultList = dialog.querySelector<HTMLUListElement>('#sf-search-results')!;
+    const catalogLink = dialog.querySelector<HTMLAnchorElement>('[data-training-search]')!;
     const status = dialog.querySelector<HTMLElement>('#sf-search-status')!;
     const retry = dialog.querySelector<HTMLButtonElement>('.sf-search-retry')!;
     const lang = dialog.dataset.lang === 'en' ? 'en' : 'zh';
     const zh = lang === 'zh';
     const kinds: Record<SearchKind, string> = zh
-      ? { source: '来源', guide: '指南', skill: 'Skill 报告', insight: '拆解', compare: '对比', roundup: '盘点', page: '页面' }
-      : { source: 'Source', guide: 'Guide', skill: 'Skill report', insight: 'Deep-dive', compare: 'Compare', roundup: 'Roundup', page: 'Page' };
+      ? { training: '训练数据', run: '运行证据', demo: '演示', source: '来源', skill: 'Skill 报告', page: '页面' }
+      : { training: 'Training data', run: 'Run evidence', demo: 'Demo', source: 'Source', skill: 'Skill report', page: 'Page' };
     let entries: GlobalSearchEntry[] | undefined;
     let pending: Promise<void> | undefined;
     let results: GlobalSearchEntry[] = [];
@@ -80,17 +117,30 @@ const zh = lang === 'zh';
     const shortcut = document.querySelector<HTMLElement>('[data-sf-shortcut]');
     if (shortcut && !/Mac|iPhone|iPad/.test(navigator.platform)) shortcut.textContent = 'Ctrl K';
 
-    const select = (index: number, scroll = false) => {
+    const select = (index: number) => {
       selected = results.length ? (index + results.length) % results.length : -1;
       resultList.querySelectorAll<HTMLAnchorElement>('[role="option"]').forEach((link, i) => link.setAttribute('aria-selected', String(i === selected)));
       if (selected < 0) input.removeAttribute('aria-activedescendant');
-      else { input.setAttribute('aria-activedescendant', `sf-search-result-${selected}`); if (scroll) document.getElementById(`sf-search-result-${selected}`)?.scrollIntoView({ block: 'nearest' }); }
+      else { input.setAttribute('aria-activedescendant', `sf-search-result-${selected}`); document.getElementById(`sf-search-result-${selected}`)?.scrollIntoView({ block: 'nearest' }); }
     };
     const render = () => {
-      if (!entries) return;
-      results = searchGlobalIndex(entries, input.value, lang);
+      const term = input.value.trim();
+      selected = -1;
+      input.removeAttribute('aria-activedescendant');
+      results = term && entries ? searchGlobalIndex(entries, term, lang) : [];
+      input.setAttribute('aria-expanded', String(results.length > 0));
+      shortcuts.hidden = !!term;
+      content.hidden = footer.hidden = !term;
       resultList.replaceChildren();
-      status.textContent = !input.value.trim() ? (zh ? '浏览资源，或输入关键词搜索' : 'Browse resources, or start typing to search') : results.length ? (zh ? `${results.length} 条相关结果` : `${results.length} matching results`) : (zh ? '没有找到相关内容，试试其他关键词。' : 'No matches. Try another keyword.');
+      const url = new URL(catalogLink.href);
+      url.search = term ? new URLSearchParams({ q: term }).toString() : '';
+      catalogLink.href = url.href;
+      if (!term) { status.textContent = ''; return; }
+      if (!entries) { void load(); return; }
+      if (isExcelQuery(term) && !results.some(item => item.kind === 'training')) {
+        status.textContent = zh ? '暂时没有可用的 Excel 训练包' : 'No Excel training dataset is available yet.';
+      } else if (results.length) status.textContent = zh ? `${results.length} 条相关结果` : `${results.length} matching results`;
+      else status.textContent = zh ? '没有找到相关内容，试试其他关键词。' : 'No matches. Try another keyword.';
       for (const [index, result] of results.entries()) {
         const item = document.createElement('li'); item.setAttribute('role', 'presentation');
         const link = document.createElement('a'); link.href = result.href; link.id = `sf-search-result-${index}`; link.className = 'sf-search-result'; link.setAttribute('role', 'option'); link.tabIndex = -1;
@@ -99,22 +149,16 @@ const zh = lang === 'zh';
         const description = document.createElement('span'); description.className = 'sf-search-result-description'; description.textContent = result.description;
         const kind = document.createElement('span'); kind.className = 'sf-search-result-kind'; kind.textContent = kinds[result.kind];
         body.append(title, description); link.append(body, kind); item.append(link); resultList.append(item);
-        link.addEventListener('pointermove', () => select(index));
+        link.setAttribute('aria-selected', 'false');
       }
-      select(results.length ? 0 : -1);
     };
     const load = async () => {
-      if (entries) { render(); return; }
       if (pending) return pending;
       retry.hidden = true;
       status.textContent = zh ? '正在加载搜索索引…' : 'Loading search index…';
       pending = (async () => {
         try {
-          const response = await fetch(`/search-index.${lang}.json`, { signal: AbortSignal.timeout(12000) });
-          if (!response.ok) throw new Error('Search index unavailable');
-          const payload: unknown = await response.json();
-          if (!payload || typeof payload !== 'object' || !('entries' in payload) || !Array.isArray(payload.entries) || !payload.entries.every(isGlobalSearchEntry)) throw new Error('Invalid search index');
-          entries = payload.entries; render();
+          entries = await loadSearchIndex(lang); render();
         } catch {
           status.textContent = zh ? '搜索暂时无法加载，请重试。你也可以直接浏览资源目录。' : 'Search could not load. Try again, or browse the directory.';
           retry.hidden = false;
@@ -124,10 +168,12 @@ const zh = lang === 'zh';
     };
     const open = (query?: string) => {
       if (dialog.open) return;
+      document.dispatchEvent(new Event('skillflux:search-open'));
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       previousOverflow = document.body.style.overflow;
-      if (query !== undefined) input.value = query.slice(0, 200);
-      dialog.showModal(); document.body.style.overflow = 'hidden'; input.focus(); input.select(); void load();
+      input.value = query?.slice(0, 200) ?? '';
+      render();
+      dialog.showModal(); document.body.style.overflow = 'hidden'; input.focus(); input.select();
     };
     document.addEventListener('click', event => {
       const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-sf-search-trigger]') : null;
@@ -137,8 +183,9 @@ const zh = lang === 'zh';
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.isComposing) { event.preventDefault(); if (dialog.open) dialog.close(); else open(); }
     });
     dialog.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); dialog.close(); return; }
       if (event.isComposing || event.target !== input) return;
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); select(selected + (event.key === 'ArrowDown' ? 1 : -1), true); }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); select(event.key === 'ArrowDown' ? selected + 1 : selected < 0 ? -1 : selected - 1); }
       if (event.key === 'Enter' && selected >= 0 && results[selected]) { event.preventDefault(); window.location.assign(results[selected]!.href); }
     });
     input.addEventListener('input', render);

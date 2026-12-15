@@ -7,6 +7,14 @@ import { scenarios } from '../src/lib/scenarios';
 
 
 describe('public discovery and URL state', () => {
+  it('keeps a published package independent of a linked execution', () => {
+    const row = { search: 'excel', category: 'repo', region: 'global', trust: 'high', hasRuns: 'yes', hasTraining: 'no' };
+    const filters = readDirectoryFilters(new URLSearchParams('has-training=yes'));
+    expect(filters.bucket).toBe('all');
+    expect(matchesDirectoryRow(row, filters)).toBe(false);
+    expect(matchesDirectoryRow({ ...row, hasTraining: 'yes', hasRuns: 'no' }, filters)).toBe(true);
+    expect(readDirectoryFilters(writeDirectoryFilters(new URL('https://skillflux.app/directory/'), filters).searchParams)).toEqual(filters);
+  });
   it('roundtrips source keyword all, combines facets and keeps meaningful URLs', () => {
     const filters = readDirectoryFilters(new URLSearchParams('q=all&category=vendors&region=cn&trust=high'));
     const target = writeDirectoryFilters(new URL('https://skillflux.app/directory/?utm=source'), filters);

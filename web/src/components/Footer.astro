@@ -1,80 +1,41 @@
 ---
-import BrandMark from "./BrandMark.astro";
-import { SITE } from "../config";
-import { contactMailto } from "../lib/contact";
-import { DEFAULT_LANGUAGE, localizePath, type Language } from "../lib/i18n";
+import { DEFAULT_LANGUAGE, localizePath, type Language } from '../lib/i18n';
+
 type Props = { lang?: Language };
 const { lang = DEFAULT_LANGUAGE } = Astro.props;
-const zh = lang === "zh";
-const groups = [
-  { title: zh ? "探索与查找" : "Explore & Find", links: [
-    { href: "/explorer/", label: zh ? "运行探索" : "Run explorer" },
-    { href: "/skills/", label: zh ? "按任务找 Skill" : "Skills by task" },
-    { href: "/directory/", label: zh ? "来源目录" : "Source directory" },
-    { href: "/best/", label: zh ? "来源盘点" : "Source roundups" },
-    { href: "/compare/", label: zh ? "来源对比" : "Compare sources" },
-    { href: "/agents/claude/", label: "Claude" },
-    { href: "/agents/codex/", label: "Codex" },
-    { href: "/agents/cursor/", label: "Cursor" }
-  ] },
-  { title: zh ? "阅读" : "Read", links: [
-    { href: "/guides/", label: zh ? "使用指南" : "Guides" },
-    { href: "/scenarios/", label: zh ? "选型场景" : "Scenarios" },
-    { href: "/insights/", label: zh ? "Skill 拆解" : "Skill deep-dives" },
-    { href: "/quality/", label: zh ? "收录标准" : "Listing policy" },
-    { href: "/about/", label: zh ? "关于 SkillFlux" : "About SkillFlux" }
-  ] },
-  { title: zh ? "数据与 AI" : "Data & AI", links: [
-    { href: "/data/", label: zh ? "开放数据集" : "Open datasets" },
-    { href: "/runs/", label: zh ? "历史批次" : "Benchmark runs" },
-    { href: "/methodology/", label: zh ? "方法说明" : "Methodology" },
-    { href: "/benchmarks/", label: zh ? "对照实测" : "Benchmarks" },
-    { href: "/for-ai/", label: zh ? "给 AI 的入口" : "For AI agents" },
-    { href: "/data/v1/release.json", label: "v1 Release JSON", raw: true },
-    { href: "/AGENTS.md", label: "AGENTS.md", raw: true },
-    { href: "/ai/tasks/index.json", label: zh ? "任务索引 JSON" : "Task index JSON", raw: true }
-  ] },
-  { title: zh ? "参与" : "Connect", links: [
-    { href: "/submit/", label: zh ? "推荐与纠错" : "Suggest or correct" },
-    { href: contactMailto(), label: SITE.contactEmail, raw: true },
-    { href: "/contact/", label: zh ? "联系我们" : "Contact" },
-    { href: zh ? "/zh/feed.xml" : "/feed.xml", label: zh ? "全部更新 RSS" : "All updates RSS", raw: true }
-  ] }
+const zh = lang === 'zh';
+const href = (path: string) => localizePath(path, lang);
+const links = [
+  { path: '/methodology/', label: zh ? '验证方法' : 'Methodology' },
+  { path: '/for-ai/', label: zh ? 'Agent 接入' : 'For agents' },
+  { path: '/about/', label: zh ? '关于我们' : 'About' },
+  { path: '/contact/', label: zh ? '联系与纠错' : 'Contact' },
+  { path: '/privacy/', label: zh ? '隐私政策' : 'Privacy' },
+  { path: '/terms/', label: zh ? '使用条款' : 'Terms' },
 ];
 ---
 <footer class="sf-footer">
-  <div class="sf-footer-inner">
-    <div class="sf-footer-grid">
-      <div class="sf-footer-intro">
-        <a class="sf-footer-brand" href={localizePath("/", lang)}><BrandMark id="footer" /><span class="sf-footer-word">SkillFlux</span></a>
-        <p>{zh ? "Agent Skill 黄页与开放实测数据：\n找得到来源，查得到证据。" : "The agent skill yellow pages, with open test data:\nfind the source, check the evidence."}</p>
-        <span class="sf-footer-note">{zh ? "为人浏览，也为 AI 引用" : "Browsable by people, citable by AI"}</span>
-      </div>
-      {groups.map(group => <div class="sf-footer-column"><h2>{group.title}</h2><ul>{group.links.map(link => <li><a href={'external' in link || 'raw' in link ? link.href : localizePath(link.href, lang)} rel={'external' in link ? 'noopener noreferrer' : undefined}>{link.label}</a></li>)}</ul></div>)}
-    </div>
-    <div class="sf-footer-bottom">
-      <div class="sf-footer-copyright"><span>© {new Date().getFullYear()} SkillFlux</span><span>{zh ? "砚垚信息科技（上海）有限公司" : "Yanyao Information Tech (Shanghai) Co., Ltd."}</span></div>
-      <div class="sf-footer-legal"><a href={localizePath("/privacy/", lang)}>{zh ? "隐私政策" : "Privacy"}</a><a href={localizePath("/terms/", lang)}>{zh ? "使用条款" : "Terms"}</a></div>
-    </div>
-  </div>
+  <a class="sf-footer-brand" href={href('/')}>SkillFlux</a>
+  <nav aria-label={zh ? '帮助与联系' : 'Help and contact'}>
+    {links.map(link => <a href={href(link.path)}>{link.label}</a>)}
+  </nav>
+  <small>© {new Date().getFullYear()} {zh ? '砚垚信息科技（上海）有限公司' : 'Yanyao Information Tech (Shanghai) Co., Ltd.'}</small>
 </footer>
 <style>
-  .sf-footer { margin-top: 0; background: var(--cream); border-top: 1px solid var(--line); color: var(--muted); }
-  .sf-footer-inner { width: min(var(--container), calc(100% - var(--gutter) * 2)); margin: 0 auto; padding: 64px 0 32px; }
-  .sf-footer-grid { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 48px; padding-bottom: 52px; }
-  .sf-footer-brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: var(--ink); line-height: 1; }
-  .sf-footer-word { font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em; }
-  .sf-footer-intro p { margin: 18px 0 16px; color: var(--muted); font-size: 13px; line-height: 1.8; white-space: pre-line; }
-  .sf-footer-note { font: 500 12px var(--font-mono); color: var(--faint); letter-spacing: .02em; }
-  .sf-footer-column h2 { font: 600 12px var(--font-mono); margin: 3px 0 20px; letter-spacing: .06em; color: var(--ink); text-transform: uppercase; }
-  .sf-footer-column ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .sf-footer-column a { color: var(--muted); font-size: 13px; text-decoration: none; line-height: 1.5; transition: color .15s ease; }
-  .sf-footer a:hover { color: var(--ink); }
-  .sf-footer a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-  .sf-footer-bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
-  .sf-footer-copyright, .sf-footer-legal { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
-  .sf-footer-legal a { color: var(--muted); text-decoration: none; transition: color .15s ease; }
-  .sf-footer-legal a:hover { color: var(--ink); text-decoration: underline; }
-  @media (max-width: 900px) { .sf-footer-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; } .sf-footer-intro { grid-column: 1 / -1; } .sf-footer-inner { padding: 48px 0 28px; } }
-  @media (max-width: 600px) { .sf-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 20px; padding-bottom: 36px; } .sf-footer-intro { grid-column: 1 / -1; } .sf-footer-intro p { margin: 16px 0 12px; } .sf-footer-column h2 { margin-bottom: 16px; } .sf-footer-bottom { font-size: 11px; } }
+  .sf-footer { display: flex; align-items: center; flex-wrap: wrap; width: var(--content-width); margin: 0 auto; padding: 33px 0 52px; gap: 22px; color: var(--muted); font-size: 13px; }
+  .sf-footer-brand { font-size: 18px; color: var(--fg); letter-spacing: -.05em; font-weight: 560; margin-right: 6px; }
+  nav { display: contents; }
+  a { display: inline-flex; align-items: center; text-decoration: none; }
+  a:hover { color: var(--fg); }
+  a:focus-visible { outline: 2px solid #898cb2; outline-offset: 3px; }
+  small { font-size: 12px; margin-left: auto; }
+  @media (max-width: 990px) {
+    .sf-footer { gap: 16px; }
+    small { margin: 0; width: 100%; }
+    a { min-height: 44px; min-width: 44px; margin-block: -6px; }
+  }
+  @media (max-width: 720px) {
+    .sf-footer { gap: 12px 20px; }
+    .sf-footer-brand { width: 100%; }
+  }
 </style>

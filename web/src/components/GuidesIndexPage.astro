@@ -1,4 +1,5 @@
 ---
+import Icon from './Icon.astro';
 import { SITE } from "../config";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHeader from "./PageHeader.astro";
@@ -66,7 +67,7 @@ const jsonLd = [
           <p class="guide-card-date">{copy.guidesPage.updatedPrefix} {guide.dateModified}</p>
           <h2>{guide.title[lang]}</h2>
           <p class="guide-card-desc">{guide.description[lang]}</p>
-          <span class="guide-card-more">{copy.guidesPage.readMore} →</span>
+          <span class="guide-card-more">{copy.guidesPage.readMore} <Icon size={15} /></span>
         </a>
       ))}
     </section>

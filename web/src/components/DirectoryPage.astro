@@ -2,8 +2,9 @@
 import { SITE } from '../config';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from "./PageHeader.astro";
-import { absoluteUrl, getDirectoryStats, getSites } from '../lib/content';
+import { absoluteUrl, getSites } from '../lib/content';
 import { DEFAULT_LANGUAGE, getSiteCopy, localizePath, type Language } from '../lib/i18n';
+import Icon from './Icon.astro';
 import ResourceTable from './ResourceTable.astro';
 import { getIndexableSkillViews } from '../lib/skills';
 import { classifyDirectorySites } from '../lib/releases';
@@ -12,41 +13,50 @@ type Props = { lang?: Language };
 const { lang = DEFAULT_LANGUAGE } = Astro.props;
 const zh = lang === 'zh';
 const sites = getSites();
-const stats = getDirectoryStats();
 const classified = classifyDirectorySites(sites);
 const canonicalPath = localizePath('/directory/', lang);
 const skillViews = getIndexableSkillViews();
-const title = zh ? 'Agent Skill 来源目录' : 'Agent skill source directory';
+const title = zh ? 'Skill 来源黄页' : 'Skill source directory';
 const description = zh
-  ? `默认展示 ${classified.validWebsites.length} 个有效 Skill 来源网站（另有 ${classified.otherSources.length} 个官方仓库与清单收录在「其他来源」，全库共 ${stats.resourceCount} 条）。按类型、语言、用途与运行数据筛选。`
-  : `${classified.validWebsites.length} active agent skill websites shown by default (${classified.otherSources.length} repositories and lists in Other sources; ${stats.resourceCount} total records). Filter by type, language, use case, and run data.`;
+  ? `浏览 ${classified.validWebsites.length} 个有效网站及其他来源。按类型、地区、运行证据或训练包筛选。`
+  : `Explore ${classified.validWebsites.length} active websites and other sources. Filter by type, region, run evidence or training data.`;
 const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: absoluteUrl(canonicalPath), description, inLanguage: zh ? 'zh-CN' : 'en', isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.url }, mainEntity: { '@type': 'ItemList', numberOfItems: sites.length, itemListElement: sites.map((site, index) => ({ '@type': 'ListItem', position: index + 1, name: getSiteCopy(site, lang).name, url: absoluteUrl(localizePath(`/resource/${site.resourceSlug}/`, lang)) })) } };
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={canonicalPath} jsonLd={jsonLd}>
   <main id="main-content" class="page-shell">
-    <PageHeader title={title} badge={classified.validWebsites.length} eyebrow={zh ? 'AGENT SKILL 来源目录' : 'AGENT SKILL SOURCE DIRECTORY'} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: zh ? '来源目录' : 'Directory' }]} />
-    <section class="skill-matches" data-skill-matches hidden aria-labelledby="skill-matches-title">
-      <h2 id="skill-matches-title">{zh ? '匹配的 Skill 报告' : 'Matching skill reports'}</h2>
-      <ul>{skillViews.map(view => <li data-skill-match data-search={[view.skill.name, view.skill.displayName.en, view.skill.displayName.zh, view.skill.author.name, view.category.label.en, view.category.label.zh, view.skill.summary.en, view.skill.summary.zh, ...view.skill.tags].join(' ').normalize('NFKC').toLocaleLowerCase()} hidden><a href={localizePath(`/skills/${view.skill.id}/`, lang)}>{view.skill.displayName[lang]}</a><small>{view.skill.author.name} · {view.category.label[lang]}</small></li>)}</ul>
-    </section>
-    <ResourceTable sites={sites} showControls showTabs heading={title} lang={lang} />
-    <aside class="source-note"><strong>{zh ? '收录不等于测试' : 'Listed is not tested'}</strong><p>{zh ? '本目录区分有效网站与开源仓库/清单，进入详情可追溯原始网站与规范化标识。收录说明来源存在且可访问，不代表其中每个 Skill 都经过测试；有运行数据的来源会明确标注关联运行数。' : 'This directory separates active websites from repositories and lists; each detail page links to the original site. Listing means a source exists and is reachable, not that every skill in it was tested.'}</p><a href={localizePath('/quality/', lang)}>{zh ? '收录标准 →' : 'Listing policy →'}</a></aside>
+    <PageHeader title={title} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: title }]} />
+    <ResourceTable sites={sites} showControls showTabs heading={zh ? '筛选结果' : 'Results'} lang={lang}>
+      <section class="skill-matches" data-skill-matches hidden aria-labelledby="skill-matches-title">
+        <h2 id="skill-matches-title">{zh ? '匹配的 Skill 报告' : 'Matching skill reports'}</h2>
+        <ul>{skillViews.map(view => <li data-skill-match data-search={[view.skill.name, view.skill.displayName.en, view.skill.displayName.zh, view.skill.author.name, view.category.label.en, view.category.label.zh, view.skill.summary.en, view.skill.summary.zh, ...view.skill.tags].join(' ').normalize('NFKC').toLocaleLowerCase()} hidden><a href={localizePath(`/skills/${view.skill.id}/`, lang)}><span>{view.skill.displayName[lang]}</span><small>{view.skill.author.name} · {view.category.label[lang]}</small><Icon size={16}/></a></li>)}</ul>
+      </section>
+    </ResourceTable>
+    <aside class="source-note">
+      <strong>{zh ? '关于收录' : 'About the listings'}</strong>
+      <p>{zh ? '收录仅说明来源可追溯。请查看来源详情，核对原站、授权和公开的运行证据。' : 'Each listing identifies a source. Check its details for the original website, licensing and available run evidence.'}</p>
+      <a class="button secondary" href={localizePath('/quality/', lang)}>{zh ? '收录标准' : 'Listing policy'} <Icon size={16}/></a>
+    </aside>
   </main>
 </BaseLayout>
 <style>
-  .skill-matches { margin: 0 0 28px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper-strong); }
-  .skill-matches h2 { margin: 0 0 12px; font-size: .9rem; font-weight: 600; }
-  .skill-matches ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 20px; }
-  .skill-matches li { display: flex; flex-direction: column; font-size: .86rem; }
-  .skill-matches li[hidden] { display: none; }
-  .skill-matches small { color: var(--faint); font-size: .75rem; }
-  .source-note { display: flex; align-items: center; gap: 28px; padding: 24px 28px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--cream); margin-top: 48px; }
+  .page-shell :global(.page-header) { border: 0; padding-bottom: 0; margin-bottom: clamp(20px, 3vw, 32px); }
+  .page-shell :global(.page-lede) { margin-top: 12px; max-width: 78ch; line-height: 1.6; }
+  .skill-matches, .source-note { padding: 20px 24px; border: 1px solid var(--panel-line); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--glass-shadow); }
+  .skill-matches { margin-bottom: 24px; }
+  .skill-matches h2 { margin: 0 0 12px; font-size: .94rem; font-weight: 600; }
+  .skill-matches ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 4px 20px; }
+  .skill-matches a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-height: 44px; padding-block: 10px; border-top: 1px solid var(--line); font-size: .88rem; overflow-wrap: anywhere; text-decoration: none; font-weight: 550; }
+  .skill-matches a:hover span { text-decoration: underline; }
+  .skill-matches a :global(svg) { grid-row: 1 / 3; grid-column: 2; color: var(--muted); }
+  .skill-matches small { color: var(--muted); font-size: .78rem; font-weight: 400; }
+  .source-note { display: flex; align-items: center; gap: 24px; }
   .source-note strong { font-size: .9rem; white-space: nowrap; color: var(--ink); }
   .source-note p { margin: 0; font-size: .86rem; line-height: 1.75; color: var(--muted); flex: 1; }
-  .source-note a { white-space: nowrap; font-size: .84rem; font-weight: 600; text-decoration: none; color: var(--ink); }
-  .source-note a:hover { color: var(--accent); }
+  .source-note a { white-space: nowrap; font-size: .84rem; }
   @media (max-width: 760px) {
-    .source-note { display: block; padding: 20px; }
+    .source-note, .skill-matches { padding: 16px; }
+    .source-note { display: block; }
+    .skill-matches { margin-bottom: 16px; }
     .source-note p { margin: 8px 0 12px; }
   }
 </style>
@@ -80,6 +90,7 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
       usecase: row.dataset.usecase,
       recommended: row.dataset.recommended,
       hasRuns: row.dataset.hasRuns,
+      hasTraining: row.dataset.hasTraining,
       bucket: hasTabs ? (row.dataset.bucket ?? 'websites') : 'all',
     });
 

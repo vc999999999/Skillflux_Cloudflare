@@ -1,0 +1,40 @@
+---
+import Icon from './Icon.astro';
+import { localizePath, type Language } from '../lib/i18n';
+import { getReleaseBundle } from '../lib/releases';
+import { linkedPackages, trainingTraces } from '../lib/training-links';
+type Props = { lang: Language; field: 'source_id' | 'skill_id'; id: string };
+const { lang, field, id } = Astro.props;
+const zh = lang === 'zh';
+const bundle = getReleaseBundle();
+const runs = bundle.traces.filter(trace => (field === 'source_id' ? trace.source_id : trace.skill.id) === id);
+const summaries = trainingTraces().filter(trace => trace[field] === id);
+const packages = linkedPackages(field, id);
+---
+<section class="side-box evidence" data-seo-section="evidence" id="related-evidence">
+  <h2>{zh ? '相关训练包' : 'Related training data'}</h2>
+  {packages.length ? <ul>{packages.map(({ entry }) =>
+    <li><a data-related-training href={localizePath(`/datasets/${entry.slug}/${entry.version}/`, lang)}>{entry.title[lang]} · v{entry.version}</a></li>)}</ul>
+    : <p>{zh ? '暂未发布训练包' : 'No published training packages yet.'}</p>}
+  <h2>{zh ? '运行证据' : 'Run evidence'}</h2>
+  {!summaries.length && !runs.some(r => bundle.manifest.data_mode !== 'demo' && !r.task.synthetic) && <p>{zh ? '暂未实测' : 'No measured runs yet.'}</p>}
+  <ul>
+    {summaries.map(trace => <li><a data-related-trace href={localizePath(`/traces/${trace.trace_id}/`, lang)}>{trace.title[lang]} · {zh ? '核验摘要' : 'Verification summary'}</a></li>)}
+    {runs.slice(0, 5).map(trace => <li>
+      <a href={localizePath(`/traces/${trace.trace_id}/`, lang)}>
+        {(bundle.manifest.data_mode === 'demo' || trace.task.synthetic) && (zh ? '合成演示 · ' : 'Synthetic demo · ')}
+        {zh ? trace.task.title_zh ?? trace.task.title : trace.task.title}
+      </a>
+    </li>)}
+  </ul>
+  {runs.length > 0 && <a href={localizePath('/explorer/', lang) + '?' + (field === 'source_id' ? 'source' : 'skill') + '=' + id}>{zh ? '查看全部轨迹' : 'All traces'} <Icon size={15} /></a>}
+</section>
+<style>
+  .evidence { overflow-wrap: anywhere; }
+  .evidence h2 { font-size: 1rem; margin: 0 0 10px; }
+  .evidence h2:not(:first-child) { margin-top: 22px; }
+  .evidence ul { list-style: none; padding: 0; }
+  .evidence p, .evidence li, .evidence a { font-size: .9rem; line-height: 1.6; }
+  .evidence p { color: var(--muted); }
+  .evidence li + li { margin-top: .75rem; }
+</style>

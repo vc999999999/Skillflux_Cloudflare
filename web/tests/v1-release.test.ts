@@ -31,7 +31,7 @@ import {
   selectFeaturedTrace,
   validateReleaseBundle,
 } from '../src/lib/releases';
-import type { DatasetVersion, MemberRow, TraceRecord } from '../src/lib/release-schema';
+import type { DatasetVersion, MemberRow, TraceEvent, TraceRecord } from '../src/lib/release-schema';
 import { scanReleaseDirectory, scanTextContent } from '../scripts/scan-release';
 import { importReleaseDirectory } from '../scripts/import-release';
 
@@ -130,6 +130,72 @@ describe('v1 release contract, 7 fixture scenarios, and statistics', () => {
     expect(emptyStats.downloadableDatasets).toBe(0);
     expect(emptyStats.trainingSamples).toBe(0);
     expect(selectFeaturedTrace(empty.traces, empty.eventsByTrace)).toBeNull();
+  });
+
+  it('S02: projects only authorized timeline fields for HTML, Markdown and JSON', () => {
+    const bundle = loadReleaseBundle();
+    const events = bundle.eventsByTrace.get('demo-trace-004')!;
+    const secret = 'UNAPPROVED_SAMPLE_MUST_NOT_LEAK';
+    for (const visibility of ['redacted', 'raw_only', 'unknown'] as const) {
+      const event: TraceEvent = {
+        ...events[1]!, visibility, raw_authorized: visibility !== 'raw_only',
+        model_visible_output: secret, raw_output: secret, truncation_note: secret,
+        payload: { input: { text: secret }, output: secret, unexpected: secret },
+      };
+      const [step] = buildTimelinePairs([event]);
+      expect(step!.event.payload).toEqual({ redacted: true });
+      expect(step!.displayOutput).toBeNull();
+      expect(step!.authorizedRawOutput).toBeNull();
+      expect(JSON.stringify(step)).not.toContain(secret);
+      expect(traceMarkdown(bundle.traces[3]!, [event], [], 'demo')).not.toContain(secret);
+      expect(event.payload.input).toEqual({ text: secret });
+    }
+    const [visible, unknownResult] = buildTimelinePairs([
+      { ...events[2]!, model_visible_output: 'visible', raw_authorized: false, raw_output: secret,
+        payload: { output: secret, raw: secret, input: secret, diagnostic: secret } },
+      { ...events[2]!, model_visible_output: undefined, raw_authorized: false, raw_output: secret, payload: { output: secret } },
+    ]);
+    expect(visible!.displayOutput).toBe('visible');
+    expect(unknownResult!.displayOutput).toBeNull();
+    expect(JSON.stringify([visible, unknownResult])).not.toContain(secret);
+    const files = getDatasetFiles();
+    const detail = files.find(f => f.path === 'v1/traces/demo-trace-004.json')!.body;
+    expect(detail).not.toContain('INTERNAL_UNAPPROVED_RAW_SNIPPET');
+    expect(detail).toContain('Summary footer: 2 failed, 2 passed.');
+    expect(detail).toContain('/workspace/ci.log');
+    const catalog = files.find(f => f.path === 'v1/datasets.json')!.body.toString();
+    expect(catalog).not.toMatch(/replace with production release before training|正式训练前请替换为生产发布包/);
+    expect(JSON.parse(catalog).training_eligible).toBe(false);
+    expect(JSON.parse(catalog).datasets[0].allowed_uses).toContainEqual({
+      use: 'fine_tuning', allowed: true, note: 'Format reference only. Do not use for training.', note_zh: '仅供格式参考，不可用于正式训练。',
+    });
+    for (const dataset of bundle.datasets) {
+      for (const file of dataset.files) {
+        const served = files.find(f => '/data/' + f.path === file.url)!;
+        expect(Buffer.from(served.body).equals(bundle.rawFilesOnDisk.get(file.path)!.buffer)).toBe(true);
+      }
+    }
+  });
+
+  it('S02: parse failures name the file and field without logging the input', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'skillflux-invalid-'));
+    const secret = 'PRIVATE_FRAGMENT_123';
+    try {
+      const manifest = loadReleaseBundle().manifest;
+      await writeFile(join(dir, 'release.json'), secret);
+      expect(() => loadReleaseBundle(dir)).toThrow(/^release\.json: invalid JSON$/);
+      await writeFile(join(dir, 'release.json'), JSON.stringify({ ...manifest, schema_version: secret }));
+      expect(() => loadReleaseBundle(dir)).toThrow(/^release\.json: invalid record at schema_version$/);
+      await writeFile(join(dir, 'release.json'), JSON.stringify(manifest));
+      await writeFile(join(dir, 'datasets.json'), secret);
+      expect(() => loadReleaseBundle(dir)).toThrow(/^datasets\.json: invalid JSON$/);
+      await writeFile(join(dir, 'traces.jsonl'), '\n' + secret);
+      expect(() => loadReleaseBundle(dir)).toThrow(/^traces\.jsonl:2: invalid JSON$/);
+      await writeFile(join(dir, 'traces.jsonl'), JSON.stringify({ schema_version: secret }));
+      expect(() => loadReleaseBundle(dir)).toThrow(/^traces\.jsonl:1: invalid record at schema_version$/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('computes 4-run statistics accurately (2 pass / 1 fail / 1 ungraded = 66.7%) without double-counting across datasets', () => {
@@ -253,6 +319,23 @@ describe('v1 release contract, 7 fixture scenarios, and statistics', () => {
     const paged = paginateTraces(sampleItems, 99, 1);
     expect(paged.page).toBe(2);
     expect(paged.totalPages).toBe(2);
+  });
+
+  it('binds archive links to the approved bytes and the original sample-to-trace pair', () => {
+    for (const url of ['javascript:alert(1)', 'https://example.org/samples.jsonl',
+      '/data/v1/datasets/tool-use-traces/0.9.0/samples.jsonl', '/data/v1/datasets/tool-use-traces/1.0.0/../samples.jsonl']) {
+      const bundle = loadReleaseBundle();
+      bundle.datasets[0]!.files[0]!.url = url;
+      const report = validateReleaseBundle(bundle, validSourceIds);
+      expect(report.valid).toBe(false);
+      expect(report.blocking_errors).toContain('download path or URL mismatch in tool-use-traces@1.0.0');
+      expect(report.blocking_errors.join(' ')).not.toContain(url);
+    }
+    const bundle = loadReleaseBundle();
+    bundle.membersByDataset.get('error-recovery-traces@1.0.0')![0]!.trace_id = 'demo-trace-002';
+    const result = validateReleaseBundle(bundle, validSourceIds);
+    expect(result.valid).toBe(false);
+    expect(result.blocking_errors.join(' ')).toContain('mismatched trace in members/');
   });
 
   it('blocks unauthorized download files, hash mismatches, and leaked secrets/local paths in scan', async () => {
