@@ -3,8 +3,8 @@
   "skillId": "obra-superpowers-finishing-a-development-branch",
   "commitSha": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "df78d8f804d562b6061b52d56bb23fba8b0aca0901c83071a23bc65e13bb8dd4",
+  "changedAt": "2026-12-15",
+  "resultHash": "04ef63f13aa74d522416d0d73ffb904cbd5f363eb9454ce545284011bd6b516c",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 77,
-      "detail": "last changed 77 days before the check"
+      "value": 124,
+      "detail": "last changed 124 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 2,
+      "detail": "2 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 7781,
     "scriptCount": 0,
     "lastCommitAt": "2026-08-12T16:53:21Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 2
   },
   "repo": {
-    "stars": 308086,
+    "stars": 337894,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }

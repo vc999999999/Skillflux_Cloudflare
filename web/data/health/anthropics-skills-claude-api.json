@@ -3,8 +3,8 @@
   "skillId": "anthropics-skills-claude-api",
   "commitSha": "ca45fc496a3436251f191354091d557da31c15b5",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "eb634ba44ccb9f6ffd30f6c225c93e63e663ebf57068215a63d38c47a62e9213",
+  "changedAt": "2026-12-15",
+  "resultHash": "0fdc9eb3eb3c897ccaf328256bf7152662956e3b8c3c2c0ac7bf1e28998ef11e",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 19,
-      "detail": "last changed 19 days before the check"
+      "value": 66,
+      "detail": "last changed 66 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 5,
+      "detail": "5 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,15 +141,16 @@
     "totalBytes": 2079868,
     "scriptCount": 4,
     "lastCommitAt": "2026-10-09T18:45:49Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 5
   },
   "repo": {
-    "stars": 184681,
+    "stars": 208106,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
   "flags": [
     "executes-code",
-    "network-calls"
+    "network-calls",
+    "upstream-changed"
   ]
 }

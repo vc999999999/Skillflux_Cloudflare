@@ -3,8 +3,8 @@
   "skillId": "obra-superpowers-brainstorming",
   "commitSha": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "80e36908af9a4f47ce4e42fee0def1543a636c5edee8223ddd934c4a274b0821",
+  "changedAt": "2026-12-15",
+  "resultHash": "62be61966869b0bb47156bfc6ac428390b1e0eb27ef0e9e533e4dfde2df8460c",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 7,
-      "detail": "last changed 7 days before the check"
+      "value": 54,
+      "detail": "last changed 54 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 2,
+      "detail": "2 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,15 +141,16 @@
     "totalBytes": 77475,
     "scriptCount": 4,
     "lastCommitAt": "2026-10-21T21:00:49Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 2
   },
   "repo": {
-    "stars": 308085,
+    "stars": 337894,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
   "flags": [
     "destructive-commands",
-    "executes-code"
+    "executes-code",
+    "upstream-changed"
   ]
 }

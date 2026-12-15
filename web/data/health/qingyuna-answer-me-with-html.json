@@ -3,8 +3,8 @@
   "skillId": "qingyuna-answer-me-with-html",
   "commitSha": "0f2e0f18280b29c875b56a5f41253ee49c4b7956",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "d3678b16eac74cb860e496b5fbcc9193599ada7b5ce7e3a8b663d97167df86fa",
+  "changedAt": "2026-12-15",
+  "resultHash": "ad36c3979076b65a9f0d5e28a13384f11769445a27b1383b7d2ec76075c1c2ef",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": -1,
-      "detail": "last changed -1 days before the check"
+      "value": 46,
+      "detail": "last changed 46 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 103,
+      "detail": "103 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,14 +141,15 @@
     "totalBytes": 1018719,
     "scriptCount": 1,
     "lastCommitAt": "2026-10-29T13:41:02Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 103
   },
   "repo": {
-    "stars": 4645,
+    "stars": 6965,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
   "flags": [
-    "executes-code"
+    "executes-code",
+    "upstream-changed"
   ]
 }

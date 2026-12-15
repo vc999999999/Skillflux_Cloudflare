@@ -3,8 +3,8 @@
   "skillId": "mattpocock-skills-wayfinder",
   "commitSha": "a496f5513d4a4cf889bc48e189e579f4b0bdf6aa",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "9ffe7584874d9e3234e33b4acc7343f6e888f1a9e89a0b85331e552ce63790d4",
+  "changedAt": "2026-12-15",
+  "resultHash": "a70e227ac88dd6231e6f82b5dc8c5c2682b17759c68c2940104f7b0af5611b55",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": -1,
-      "detail": "last changed -1 days before the check"
+      "value": 46,
+      "detail": "last changed 46 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 60,
+      "detail": "60 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 12552,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-29T10:24:04Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 60
   },
   "repo": {
-    "stars": 306296,
+    "stars": 347230,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }

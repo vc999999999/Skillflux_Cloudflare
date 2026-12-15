@@ -3,8 +3,8 @@
   "skillId": "anthropics-skills-doc-coauthoring",
   "commitSha": "ca45fc496a3436251f191354091d557da31c15b5",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "ea836ec827d9297d092a923ed7c9262fdfe3b44b7102e0b877d8830f7809ee8b",
+  "changedAt": "2026-12-15",
+  "resultHash": "b9aca75911db9afdccc1f23ee2601baec0b74181517b3b58b82c17746b38d4d1",
   "checks": [
     {
       "id": "skillmd.present",
@@ -122,9 +122,9 @@
     },
     {
       "id": "repo.activity",
-      "status": "pass",
-      "value": 328,
-      "detail": "last changed 328 days before the check"
+      "status": "warn",
+      "value": 375,
+      "detail": "skill path unchanged for 375 days"
     },
     {
       "id": "pinned.drift",
@@ -144,11 +144,12 @@
     "commitsSincePin": 0
   },
   "repo": {
-    "stars": 184681,
+    "stars": 208106,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
   "flags": [
-    "no-license"
+    "no-license",
+    "stale"
   ]
 }

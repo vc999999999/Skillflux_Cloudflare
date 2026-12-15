@@ -3,8 +3,8 @@
   "skillId": "android-skills-glance-appwidget-updates-and-memory",
   "commitSha": "6daa53ef27fa2aa87827d183a85c06cedceca833",
   "checkerVersion": "1.0.0",
-  "changedAt": "2026-10-29",
-  "resultHash": "590d28ae4cc57cd751e85a807dc87744d610a5a02bd48ce7008e58b0ab734201",
+  "changedAt": "2026-12-15",
+  "resultHash": "a71a63a3a599fae25f33acada7ae323f545363e261be79b4ecb0fe3b51306011",
   "checks": [
     {
       "id": "skillmd.present",
@@ -123,14 +123,14 @@
     {
       "id": "repo.activity",
       "status": "pass",
-      "value": 2,
-      "detail": "last changed 2 days before the check"
+      "value": 49,
+      "detail": "last changed 49 days before the check"
     },
     {
       "id": "pinned.drift",
       "status": "info",
-      "value": 0,
-      "detail": "unchanged since the pinned commit"
+      "value": 15,
+      "detail": "15 upstream commit(s) since the pinned commit touch this repository and the skill path"
     }
   ],
   "metrics": {
@@ -141,12 +141,14 @@
     "totalBytes": 93844,
     "scriptCount": 0,
     "lastCommitAt": "2026-10-26T20:26:41Z",
-    "commitsSincePin": 0
+    "commitsSincePin": 15
   },
   "repo": {
-    "stars": 10017,
+    "stars": 11004,
     "archived": false,
-    "checkedAt": "2026-10-29"
+    "checkedAt": "2026-12-15"
   },
-  "flags": []
+  "flags": [
+    "upstream-changed"
+  ]
 }
