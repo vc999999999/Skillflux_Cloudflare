@@ -4,8 +4,9 @@ import SourceEvidence from "./SourceEvidence.astro";
 import { normalizeSiteIdentifier, safeExternalHref } from "../lib/releases";
 import { SITE } from "../config";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { absoluteUrl, getCategoryBySlug, getTagIndex, type Site } from "../lib/content";
-import { getResourceEditorial } from "../lib/resource-editorial";
+import { absoluteUrl, getCategoryBySlug, getSiteBySlug, getTagIndex, type Site } from "../lib/content";
+import { getResourceEditorial, resourceDescription } from "../lib/resource-editorial";
+import { skillsForSite } from "../lib/skills";
 import { DEFAULT_LANGUAGE, getPageCopy, getSiteCopy, localizePath, translateCategory, translatePricing, type Language } from "../lib/i18n";
 import PageHeader from "./PageHeader.astro";
 
@@ -15,10 +16,25 @@ const zh = lang === "zh";
 const copy = getPageCopy(lang);
 const siteCopy = getSiteCopy(site, lang);
 const editorial = getResourceEditorial(site.slug);
+const reports = skillsForSite(site.slug);
 const summary = editorial?.summary[lang] ?? siteCopy.summary;
 const capability = editorial?.primaryCapability[lang] ?? siteCopy.tagline;
-const title = `${siteCopy.name} – ${capability}`;
-const description = summary;
+const related = (editorial?.alternativeSlugs ?? []).flatMap(slug => {
+  const other = getSiteBySlug(slug);
+  const reason = editorial?.alternativeReasons[slug]?.[lang];
+  return other?.indexable && reason ? [{
+    name: getSiteCopy(other, lang).name,
+    href: localizePath(`/resource/${other.resourceSlug}/`, lang),
+    reason
+  }] : [];
+});
+const fullTitle = `${siteCopy.name} – ${capability}`;
+// Keep the author's name when titles get long. Only remove a repeated domain.
+const shortName = siteCopy.name.replace(` (${site.displayUrl})`, '');
+const title = [fullTitle, `${siteCopy.name} – ${siteCopy.type}`]
+  .find(value => value.length <= (zh ? 40 : 48))
+  ?? (zh ? `${shortName} 的用途与限制` : siteCopy.name.length <= 25 ? `${siteCopy.name} – Uses and limitations` : siteCopy.name);
+const description = resourceDescription(summary, lang, fullTitle, editorial?.skillFluxNote[lang], related.map(item => item.name));
 const canonicalPath = localizePath(`/resource/${site.resourceSlug}/`, lang);
 const updatedAt = site.updatedAt;
 const sourceCategory = getCategoryBySlug(site.category);
@@ -79,7 +95,17 @@ const jsonLd = [
           <section class="prose-block" data-seo-section="overview" aria-labelledby="overview-heading">
             <h2 id="overview-heading">{zh ? '资源介绍' : 'Overview'}</h2>
             <p>{summary}</p>
+            {editorial && <p>{editorial.skillFluxNote[lang]}</p>}
           </section>
+          {reports.length > 0 && (
+            <section class="prose-block" aria-labelledby="health-checks">
+              <h2 id="health-checks">{zh ? '这个来源的 Skill 静态体检' : 'Skill health checks for this source'}</h2>
+              <p>{zh ? '选择一个 Skill，查看检查的版本、文件和许可信息。' : 'Choose a skill to see the exact version, files and license checked.'}</p>
+              <ul class="report-links">{reports.map(({ skill }) => (
+                <li><a href={localizePath(`/skills/${skill.id}/`, lang)}>{skill.displayName[lang]}</a></li>
+              ))}</ul>
+            </section>
+          )}
           {editorial && editorial.limitations.length > 0 && (
             <section class="prose-block" data-seo-section="limitations" aria-labelledby="limitations-heading">
               <h2 id="limitations-heading">{zh ? '使用边界与局限' : 'Limitations'}</h2>
@@ -90,6 +116,12 @@ const jsonLd = [
             <h2 id="source-links-heading">{copy.detail.sourceLinks}</h2>
             <ul class="source-list">{sourceUrls.map(url => <li><a href={url} rel="noopener noreferrer">{new URL(url).hostname}{new URL(url).pathname === '/' ? '' : new URL(url).pathname}</a></li>)}</ul>
           </section>}
+          {related.length > 0 && (
+            <section class="prose-block" aria-labelledby="related-sources">
+              <h2 id="related-sources">{zh ? '相关来源' : 'Related sources'}</h2>
+              <ul>{related.map(item => <li><a href={item.href}>{item.name}</a> — {item.reason}</li>)}</ul>
+            </section>
+          )}
         </div>
         <aside class="detail-side">
           <SourceEvidence lang={lang} field="source_id" id={site.slug} />
@@ -114,5 +146,6 @@ const jsonLd = [
   .resource-editorial .prose-block + .prose-block { padding-top: 26px; margin-top: 26px; border-top: 1px solid var(--line); }
   .resource-editorial ul { padding-left: 21px; }
   .resource-editorial li { line-height: 1.85; margin-bottom: 12px; color: var(--muted); font-size: .88rem; }
+  .report-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); column-gap: 2rem; overflow-wrap: anywhere; }
   .source-list a, .resource-panel code { overflow-wrap: anywhere; }
 </style>

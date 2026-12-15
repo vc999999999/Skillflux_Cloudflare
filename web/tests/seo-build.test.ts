@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { inspectHtml, renderSitemaps, runSeoBuild, validatePages, validateSitemaps, type BuiltPage } from '../scripts/seo-build';
+import { inspectHtml, renderSitemaps, runSeoBuild, unreachablePages, validatePages, validateSitemaps, type BuiltPage } from '../scripts/seo-build';
 
 const SITE = 'https://skillflux.example';
 const directories: string[] = [];
@@ -33,6 +33,21 @@ function resource(options: Options = {}): BuiltPage {
 }
 
 describe('generated HTML SEO gate', () => {
+  it('finds disconnected groups without counting hidden, filtered or other-language links', () => {
+    const home = inspectHtml('index.html', html('/').replace('<body>', '<body><nav><a href="/help/#top">Help</a></nav>'));
+    const directory = page('/directory/', { body: '<a href="/a/?q=x">Search</a><div hidden><a href="/a/">Hidden</a></div><a rel="nofollow" href="/b/">Skip</a>' });
+    const pages = [home, directory, page('/help/'), page('/a/', { body: '<a href="/b/">B</a>' }),
+      page('/b/', { body: '<a href="/a/">A</a>' }), page('/draft/', { robots: 'noindex' }),
+      page('/zh/', { language: 'zh-CN', body: '<a href="/a/">English</a>' })];
+    expect(unreachablePages(pages)).toEqual(['/a/', '/b/']);
+    expect(unreachablePages([...pages.slice(1), page('/', { body: '<a href="/help/">Help</a><a href="/a/">A</a>' })])).toEqual([]);
+  });
+
+  it('rejects a punctuation-only description', () => {
+    const invalid = inspectHtml('index.html', html('/').replace('Independent useful page description for this exact subject.', '.'));
+    expect(invalid.issues).toContain('exactly one nonempty meta description required');
+  });
+
   it('accepts canonical pages and a complete resource with author-maintained dateModified', () => {
     const pages = [...base(), resource()];
     expect(() => validatePages(pages, SITE)).not.toThrow();

@@ -7,6 +7,7 @@ import { DEFAULT_LANGUAGE, getSiteCopy, localizePath, type Language } from '../l
 import Icon from './Icon.astro';
 import ResourceTable from './ResourceTable.astro';
 import { getIndexableSkillViews } from '../lib/skills';
+import { agents } from '../lib/agents';
 import { classifyDirectorySites } from '../lib/releases';
 
 type Props = { lang?: Language };
@@ -16,15 +17,20 @@ const sites = getSites();
 const classified = classifyDirectorySites(sites);
 const canonicalPath = localizePath('/directory/', lang);
 const skillViews = getIndexableSkillViews();
-const title = zh ? 'Skill 来源黄页' : 'Skill source directory';
+const title = zh ? 'AI Agent Skills 来源目录' : 'AI Agent Skill Sources and Repositories';
 const description = zh
-  ? `浏览 ${classified.validWebsites.length} 个有效网站及其他来源。按类型、地区、运行证据或训练包筛选。`
-  : `Explore ${classified.validWebsites.length} active websites and other sources. Filter by type, region, run evidence or training data.`;
+  ? `浏览 ${sites.length} 个 Skill 来源，包括 ${classified.validWebsites.length} 个有效网站。按类型、地区或运行证据筛选，查看 Claude、Codex 和 Cursor 的 Skill 选用指南。`
+  : `Browse ${sites.length} skill sources including ${classified.validWebsites.length} active websites. Filter by type, region or run evidence and find guides for Claude, Codex and Cursor.`;
 const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: absoluteUrl(canonicalPath), description, inLanguage: zh ? 'zh-CN' : 'en', isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.url }, mainEntity: { '@type': 'ItemList', numberOfItems: sites.length, itemListElement: sites.map((site, index) => ({ '@type': 'ListItem', position: index + 1, name: getSiteCopy(site, lang).name, url: absoluteUrl(localizePath(`/resource/${site.resourceSlug}/`, lang)) })) } };
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={canonicalPath} jsonLd={jsonLd}>
   <main id="main-content" class="page-shell">
-    <PageHeader title={title} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: title }]} />
+    <PageHeader title={title} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: title }]}>
+      <nav class="directory-links" aria-label={zh ? '按 Agent 选择 Skill' : 'Choose skills by agent'}>
+        {agents.map(agent => <a href={localizePath(`/agents/${agent.slug}/`, lang)} aria-label={`${agent.name} Skills`}>{agent.name}</a>)}
+        <a href={localizePath('/skills/', lang)}>{zh ? 'Skill 体检报告' : 'Skill health checks'}</a>
+      </nav>
+    </PageHeader>
     <ResourceTable sites={sites} showControls showTabs heading={zh ? '筛选结果' : 'Results'} lang={lang}>
       <section class="skill-matches" data-skill-matches hidden aria-labelledby="skill-matches-title">
         <h2 id="skill-matches-title">{zh ? '匹配的 Skill 报告' : 'Matching skill reports'}</h2>
@@ -33,8 +39,16 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
     </ResourceTable>
     <aside class="source-note">
       <strong>{zh ? '关于收录' : 'About the listings'}</strong>
-      <p>{zh ? '收录仅说明来源可追溯。请查看来源详情，核对原站、授权和公开的运行证据。' : 'Each listing identifies a source. Check its details for the original website, licensing and available run evidence.'}</p>
-      <a class="button secondary" href={localizePath('/quality/', lang)}>{zh ? '收录标准' : 'Listing policy'} <Icon size={16}/></a>
+      <div>
+        <p>{zh ? '收录仅说明来源可追溯。请查看来源详情，核对原站、授权和公开的运行证据。' : 'Each listing identifies a source. Check its details for the original website, licensing and available run evidence.'}</p>
+        <nav class="directory-links" aria-label={zh ? '了解 Skill 来源' : 'Learn about skill sources'}>
+          <a href={localizePath('/guides/', lang)}>{zh ? 'Skill 使用指南' : 'Skill guides'}</a>
+          <a href={localizePath('/scenarios/', lang)}>{zh ? '按场景选型' : 'Choose by task'}</a>
+          <a href={localizePath('/insights/', lang)}>{zh ? 'Skill 拆解' : 'Skill deep dives'}</a>
+          <a href={localizePath('/quality/', lang)}>{zh ? '收录标准' : 'Listing policy'}</a>
+        </nav>
+      </div>
+      <a class="button secondary" href={localizePath('/submit/', lang)}>{zh ? '推荐来源' : 'Suggest a source'} <Icon size={16}/></a>
     </aside>
   </main>
 </BaseLayout>
@@ -51,9 +65,13 @@ const jsonLd = { '@context': 'https://schema.org', '@type': 'CollectionPage', na
   .skill-matches small { color: var(--muted); font-size: .78rem; font-weight: 400; }
   .source-note { display: flex; align-items: center; gap: 24px; }
   .source-note strong { font-size: .9rem; white-space: nowrap; color: var(--ink); }
-  .source-note p { margin: 0; font-size: .86rem; line-height: 1.75; color: var(--muted); flex: 1; }
+  .source-note div { flex: 1; }
+  .source-note p { margin: 0; font-size: .86rem; line-height: 1.75; color: var(--muted); }
+  .directory-links { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 6px; font-size: .88rem; }
+  .directory-links a { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
   .source-note a { white-space: nowrap; font-size: .84rem; }
   @media (max-width: 760px) {
+    .directory-links { column-gap: 14px; }
     .source-note, .skill-matches { padding: 16px; }
     .source-note { display: block; }
     .skill-matches { margin-bottom: 16px; }

@@ -8,6 +8,10 @@ type Props = { lang: Language };
 const { lang } = Astro.props;
 const guide = getGuideBySlug("how-to-download-claude-skills")!;
 const href = {
+  examples: "https://github.com/anthropics/skills",
+  docs: "https://code.claude.com/docs/en/skills",
+  review: localizePath("/skills/anthropics-skills-xlsx/", lang),
+  aitmpl: localizePath(`/resource/${getSiteBySlug('aitmpl-com')!.resourceSlug}/`, lang),
   directory: localizePath("/directory/", lang),
   official: localizePath("/source-type/official/", lang),
   marketplace: localizePath("/source-type/marketplace/", lang),
@@ -25,7 +29,14 @@ const href = {
 <GuideLayout lang={lang} guide={guide}>
   {lang === "zh" ? (
     <Fragment>
-      <p>Claude Skills 可以从发布方页面、Skill 市场、开源仓库和具体项目的下载包获取。应选择哪条路径，取决于你要使用的 Skill 及宿主要求。先找到原始项目，再按对应文档安装；SkillFlux 不分发、不安装 Skill；一个网站被收录，只说明它存在且可访问，不代表其中的内容都经过测试。</p>
+      <p>先到 <a href={href.examples}>Anthropic 的 Skills 仓库</a>查看官方示例。想找第三方组件时，可在 <a href={href.aitmpl}>AITmpl</a> 筛选 Skills，沿条目回到作者的仓库，确认下载的是哪一版。</p>
+      <h2>在本机的 Claude Code 中安装一个 Skill</h2>
+      <ol>
+        <li>下载选定版本，找到包含 <code>SKILL.md</code> 的文件夹。阅读指令和许可，检查脚本需要的依赖，保留引用到的文件。处理 Excel 时可先对照 <a href={href.review}>XLSX 静态体检报告</a>中的版本与源文件。</li>
+        <li>选择一个位置复制整个文件夹。只在当前项目使用时，放在项目根目录的 <code>.claude/skills/</code> 下。希望本机多个项目都能使用时，放在个人目录 <code>~/.claude/skills/</code> 下。</li>
+        <li>以文件夹名 <code>report-review</code> 为例，检查项目中的路径是否为 <code>.claude/skills/report-review/SKILL.md</code>。在该项目打开 Claude Code，输入 <code>/skills</code> 查看列表，再用一份样例报告试用。</li>
+      </ol>
+      <p>上述路径适用于本机手动安装。插件、网页端和云端会话的加载方式见 <a href={href.docs}>Claude Code 官方 Skills 文档</a>。</p>
       <h2>四种获取路径</h2>
       <h3>1. 发布方与官方合集</h3>
       <p>发布方材料有助于确认出处和项目定位。可以从 <a href={href.official}>官方厂商来源</a> 浏览，例如 <a href={href.modelscope}>ModelScope Skills</a>，再进入具体 Skill 的说明。平台面向多个 agent 时，不要默认每个条目都能直接用于 Claude；需要核对所选项目的宿主、版本和依赖。</p>
@@ -50,7 +61,14 @@ const href = {
     </Fragment>
   ) : (
     <Fragment>
-      <p>Claude Skills can be acquired through publisher pages, skill marketplaces, open-source repositories and project download packages. The right route depends on the selected skill and its host requirements. Find the original project, then follow its documentation. SkillFlux does not distribute or install skills; a website appearing in the directory means it exists and is reachable, not that its content was tested.</p>
+      <p>Start with <a href={href.examples}>Anthropic’s skills repository</a> for official examples. For community options, browse skills in <a href={href.aitmpl}>AITmpl</a> and follow the listing to the author’s repository to confirm the version.</p>
+      <h2>Install a skill in Claude Code on your computer</h2>
+      <ol>
+        <li>Download the version you chose and find the folder containing <code>SKILL.md</code>. Read the instructions and license, check script dependencies and keep the referenced files. For spreadsheets, compare your version with the source in the <a href={href.review}>XLSX health check</a>.</li>
+        <li>Copy the entire skill folder to one location. Use <code>.claude/skills/</code> in the repository root for a single project or <code>~/.claude/skills/</code> for your projects on this computer.</li>
+        <li>For a project skill named <code>report-review</code>, check that the file is at <code>.claude/skills/report-review/SKILL.md</code>. Open Claude Code in that project, type <code>/skills</code> to check the list and try the skill on a sample report.</li>
+      </ol>
+      <p>These paths apply to manual installation on your computer. See <a href={href.docs}>Claude Code’s skills documentation</a> for plugins, web and cloud sessions.</p>
       <h2>Four acquisition routes</h2>
       <h3>1. Publishers and official collections</h3>
       <p>Publisher material helps identify the origin and purpose of a project. Browse <a href={href.official}>official vendor sources</a>, such as <a href={href.modelscope}>ModelScope Skills</a>, then continue to an individual skill’s instructions. If a platform addresses several agents, do not assume every entry works directly with Claude. Check the selected project’s host, version and dependency requirements.</p>

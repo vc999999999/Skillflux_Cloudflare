@@ -69,15 +69,29 @@ def main():
             expect(page.locator(f'[data-category-filter="{facet_value}"]')).to_have_attribute('aria-pressed', 'true')
             evidence['checks'].append('directory search, empty, clear, facets, URL reload, language and back navigation')
 
+            for prefix in ['', '/zh']:
+                page.goto(args.base + prefix + '/skills/', wait_until='networkidle')
+                robots = page.locator('meta[name="robots"]')
+                expect(robots).to_have_attribute('content', 'index, follow')
+                page.locator('[data-category-link]:not([data-category-link="all"])').first.click()
+                expect(robots).to_have_attribute('content', 'noindex, follow')
+                expect(page.locator('link[rel="canonical"]')).to_have_attribute('href', 'https://skillflux.app' + prefix + '/skills/')
+                page.go_back()
+                expect(robots).to_have_attribute('content', 'index, follow')
+            evidence['checks'].append('skill category filters update robots and preserve the canonical in both languages')
+
             routes = ['/', '/zh/', '/directory/', '/zh/directory/', '/scenarios/', '/zh/scenarios/', '/quality/', '/zh/quality/', '/privacy/', '/terms/', '/contact/', '/submit/', '/zh/submit/', '/404.html', '/zh/404/', '/guides/', '/insights/']
             routes += ['/for-ai/', '/zh/for-ai/', '/zh/about/', '/about/', '/zh/methodology/', '/methodology/']
+            for prefix in ['', '/zh']:
+                routes += [prefix + path for path in ['/agents/claude/', '/guides/how-to-download-claude-skills/', '/resource/aitmpl/', '/resource/anthropic-skills/']]
             for section in ['scenarios']:
                 routes += [urlparse(item[key]).path for item in payload[section] for key in ['url', 'chineseUrl']]
             for width in [1440, 768, 390, 320]:
                 page.set_viewport_size({'width': width, 'height': 920})
                 for route in routes:
                     response = page.goto(args.base + route, wait_until='load')
-                    assert response and response.status == 200, (route, response.status if response else None)
+                    expected_status = 404 if args.worker and route in ('/404.html', '/zh/404/') else 200
+                    assert response and response.status == expected_status, (route, response.status if response else None)
                     expect(page.locator('h1')).to_have_count(1)
                     expect(page.locator('main#main-content')).to_have_count(1)
                     assert page.evaluate('window.__skillflux_xss === undefined'), f'Untrusted content executed at {route}'

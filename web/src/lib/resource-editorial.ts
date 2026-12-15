@@ -24,6 +24,37 @@ export function getResourceEditorial(legacySlug: string): ResourceEditorial | un
   return Object.prototype.hasOwnProperty.call(records, legacySlug) ? records[legacySlug] : undefined;
 }
 
+/** Ignore periods inside domains and names like .NET. Never cut a sentence to fit. */
+export function resourceExcerpt(summary: string, lang: keyof ResourceText): string | undefined {
+  const limit = lang === 'zh' ? 85 : 160;
+  if (summary.length <= limit) return summary;
+  let end = 0;
+  for (const stop of summary.matchAll(/[。！？]|[.!?](?=\s|$)/gu)) {
+    if (stop.index >= limit) break;
+    end = stop.index + 1;
+  }
+  return end ? summary.slice(0, end) : undefined;
+}
+
+/** Prefer the source's own practical advice when the overview only gives a short definition. */
+export function resourceDescription(
+  summary: string, lang: keyof ResourceText, fullTitle: string, note: string | undefined, alternatives: string[]
+): string {
+  const zh = lang === 'zh';
+  const excerpt = resourceExcerpt(summary, lang);
+  const lead = excerpt ?? fullTitle + (zh ? '。' : '.');
+  if (note && lead.length < 70) {
+    const withNote = resourceExcerpt(lead + (zh ? '' : ' ') + note, lang);
+    if (withNote && withNote.length > lead.length) return withNote;
+  }
+  if (excerpt) return excerpt;
+  const comparison = zh
+    ? `${lead}查看使用限制，并与 ${alternatives.join('、')} 对照。`
+    : `${lead} Check limitations and compare with ${alternatives.join(' and ')}.`;
+  if (alternatives.length && comparison.length <= (zh ? 85 : 160)) return comparison;
+  return zh ? `${lead}查看原始来源、适用范围和使用限制。` : `${lead} Review the original source and limitations.`;
+}
+
 type ResourceIdentity = {
   slug: string;
   name: string;

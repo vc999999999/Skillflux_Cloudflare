@@ -12,7 +12,7 @@ const { stats } = getTrainingCatalog();
 const title = t("用 Agent 核对训练条件", "Check training requirements with an agent");
 const description = t(
   "从 v2 目录选择训练包。复制提示词只会复制文字。确认许可和费用后，由你在授权环境中执行训练。",
-  "Choose a package from the v2 catalog. Copying the prompt only copies text. Once you confirm permissions and costs, you run training in an authorized environment."
+  "Copy a prompt to check a v2 training package. Training runs separately in your authorized environment after you confirm permissions and costs."
 );
 const agentPrompt = t(
   `读取 ${TRAINING_CATALOG_URL}，按我的任务、基座模型和准确修订版本，查找无需原 Skill 的可训练配置。核对发布状态、有效期、清单签名与摘要、数据和模型许可、验证结果及算力要求。没有匹配项或无法核实时请说明原因并停止。不得用合成演示或历史记录代替。只做免费预检，估算费用和时长，不上传、不付费、不执行训练。`,

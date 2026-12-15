@@ -14,6 +14,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:web": "npm run dev --workspace @skillflux/web -- --host 127.0.0.1",
     "build": "npm run build --workspace @skillflux/web",
+    "seo:check": "node --import tsx web/scripts/check-seo.ts",
     "preview": "npm run preview --workspace @skillflux/web",
     "test": "npm test --workspace @skillflux/bench && npm test --workspace @skillflux/web",
     "typecheck": "npm run typecheck --workspace @skillflux/bench && npm run typecheck --workspace @skillflux/web",

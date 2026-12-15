@@ -9,8 +9,8 @@ import {
   SquareTerminal, Sun, TriangleAlert, X,
 } from 'lucide-static';
 
-type Props = { name?: string; size?: number; class?: string };
-const { name = 'arrow', size = 20, class: className } = Astro.props;
+type Props = { name?: string; size?: number; class?: string; mode?: 'inline' | 'symbol' | 'use' };
+const { name = 'arrow', size = 20, class: className, mode = 'inline' } = Astro.props;
 // Only bundled Lucide artwork is inlined. Never interpolate data from a release into the SVG.
 const icons: Record<string, string> = {
   activity: Activity, 'arrow-down': ArrowDown, mail: Mail, arrow: ArrowRight, external: ArrowUpRight, 'arrow-right': ArrowRight,
@@ -32,7 +32,15 @@ const icons: Record<string, string> = {
 if (!Object.hasOwn(icons, name)) throw new Error(`Unknown icon: ${name}`);
 const svg = icons[name]!;
 const paths = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
+const id = `sf-icon-${name}`;
+const Tag = mode === 'symbol' ? 'symbol' : 'svg';
+const dimensions = mode === 'symbol' ? { id } : { width: size, height: size };
+const classes = ['lucide', `lucide-${name}`, className];
 ---
-<svg class:list={['lucide', `lucide-${name}`, className]} width={size} height={size} viewBox="0 0 24 24"
-  fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-  aria-hidden="true" set:html={paths} />
+{mode === 'use' ? (
+  <svg class:list={classes} width={size} height={size} aria-hidden="true"><use href={`#${id}`} /></svg>
+) : (
+  <Tag class:list={classes} {...dimensions} viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+    aria-hidden="true" set:html={paths} />
+)}

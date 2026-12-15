@@ -11,7 +11,8 @@ import type { GoneRules } from './route-rules';
  */
 export function getLegacyRedirects(): Record<string, string> {
   const redirects: Record<string, string> = {};
-  for (const [legacyPrefix, prefix] of [['', '/zh'], ['/en', '']] as const) {
+  // Older .cn redirects also exposed /zh/site/ and /zh/category/ on .app.
+  for (const [legacyPrefix, prefix] of [['', '/zh'], ['/zh', '/zh'], ['/en', '']] as const) {
     // Only sources that existed before the language flip had /site/ URLs.
     for (const site of sites.filter(item => item.addedAt < '2026-10-29')) {
       const slug = getResourceEditorial(site.slug)?.resourceSlug ?? site.slug;
@@ -22,6 +23,7 @@ export function getLegacyRedirects(): Record<string, string> {
     }
   }
   redirects['/registry/'] = '/directory/';
+  redirects['/zh/registry/'] = '/zh/directory/';
   redirects['/en/registry/'] = '/directory/';
   redirects['/datasets/'] = '/data/';
   redirects['/zh/datasets/'] = '/zh/data/';

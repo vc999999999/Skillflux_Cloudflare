@@ -31,8 +31,13 @@ const facets = [
   { key: 'region', label: zh ? '地区' : 'REGION', options: ['cn', 'global'].map(region => ({ value: region, label: translateRegion(region, lang), count: facetScopeSites.filter(site => site.region === region).length, allCount: sites.filter(site => site.region === region).length })) },
 ];
 const initialCount = showTabs ? classified.validWebsites.length : sites.length;
+const rowIcon = (site: Site) => ({ skill: 'spark', mcp: 'plug', plugin: 'layers' }[site.kinds[0]] ?? 'grid');
+const symbols = new Set(['arrow', 'external', ...sites.map(rowIcon)]);
 ---
 <section class:list={['resource-table-shell', compact && 'is-compact', showControls && 'has-controls']} data-directory={showControls ? 'true' : undefined} data-has-tabs={showTabs ? 'true' : undefined} data-website-categories={JSON.stringify(websiteCategories)} data-count-suffix={zh ? '个来源' : 'sources'}>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>{[...symbols].map(name => <Icon name={name} mode="symbol" />)}</defs>
+  </svg>
   {showTabs && (
     <div class="bucket-bar">
       <div class="bucket-tabs" role="tablist" aria-label={zh ? '来源视图切换' : 'Source view'}>
@@ -82,13 +87,19 @@ const initialCount = showTabs ? classified.validWebsites.length : sites.length;
           const bucket = websiteSlugSet.has(site.slug) ? 'websites' : 'other';
           const runCount = traceCountBySource.get(site.slug) ?? 0;
           const externalHref = safeExternalHref(site.canonicalUrl);
-          const searchable = [site.name, item.name, site.displayUrl, site.tagline, item.tagline, site.summary, item.summary, item.type, ...item.tags, ...site.tags, ...usecaseSlugs].join(' ');
-          const kindIcon = { skill: 'spark', mcp: 'plug', plugin: 'layers' }[site.kinds[0]] ?? 'grid';
-          return <article class="resource-row" role="listitem" data-site-row data-bucket={bucket} data-category={site.category} data-region={site.region} data-trust={site.trustLevel} data-kind={site.kinds.join(' ')} data-usecase={usecaseSlugs.join(' ')} data-recommended={site.recommended ? 'yes' : 'no'} data-has-runs={runCount > 0 ? 'yes' : 'no'} data-has-training={hasTraining.has(site.slug) ? 'yes' : 'no'} data-search={searchable} data-name={item.name} data-updated={site.updatedAt} data-position={index}>
-            <span class="resource-icon"><Icon name={kindIcon} size={23} /></span>
+          const searchable = showControls ? [...new Set([site.name, item.name, site.displayUrl, site.tagline, item.tagline, site.summary, item.summary, item.type, ...item.tags, ...site.tags, ...usecaseSlugs])].join(' ') : undefined;
+          const filters = showControls ? {
+            'data-bucket': bucket, 'data-category': site.category, 'data-region': site.region, 'data-trust': site.trustLevel,
+            'data-kind': site.kinds.join(' '), 'data-usecase': usecaseSlugs.join(' '),
+            'data-recommended': site.recommended ? 'yes' : 'no', 'data-has-runs': runCount > 0 ? 'yes' : 'no',
+            'data-has-training': hasTraining.has(site.slug) ? 'yes' : 'no', 'data-search': searchable,
+            'data-name': item.name, 'data-updated': site.updatedAt, 'data-position': index
+          } : {};
+          return <article class="resource-row" role="listitem" data-site-row {...filters}>
+            <span class="resource-icon"><Icon name={rowIcon(site)} mode="use" size={23} /></span>
             <div class="resource-main">
               <div class="resource-title">
-                <h3><a href={localizePath(`/resource/${site.resourceSlug}/`, lang)}>{item.name} <Icon size={14} /></a></h3>
+                <h3><a href={localizePath(`/resource/${site.resourceSlug}/`, lang)}>{item.name} <Icon mode="use" size={14} /></a></h3>
                 <code class="site-domain">{site.displayUrl}</code>
                 {site.status !== 'active' && <span class="status-badge tone-warn">{zh ? '待核实' : site.status}</span>}
               </div>
@@ -102,7 +113,7 @@ const initialCount = showTabs ? classified.validWebsites.length : sites.length;
                 <span class="resource-region">{translateRegion(site.region, lang)}</span>
               </div>
             </div>
-            {externalHref && <a class="row-ext" aria-label={zh ? '访问原站 ' + item.name : 'Visit ' + item.name} href={externalHref} rel="noopener noreferrer" target="_blank">{zh ? '原站' : 'Visit'} <Icon name="external" size={15}/></a>}
+            {externalHref && <a class="row-ext" aria-label={zh ? '访问原站 ' + item.name : 'Visit ' + item.name} href={externalHref} rel="noopener noreferrer" target="_blank">{zh ? '原站' : 'Visit'} <Icon name="external" mode="use" size={15}/></a>}
           </article>;
         })}
       </div>

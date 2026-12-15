@@ -178,18 +178,19 @@
     "type": "skill 合集",
     "scale": "集合入口",
     "pricing": "free",
-    "tagline": "Agent 模板与 Skill 发现",
-    "summary": "AITmpl 是英文 Agent Skills 集合入口，将模板和技能组织为便于浏览的列表。它适合从现成能力的组织方式入手寻找候选，再将具体条目与官方示例或原始仓库对照。",
-    "aiSummary": "先区分条目是可直接引用的指令、项目模板，还是依赖脚本的能力。这些内容可能有不同的引入成本；选中后记录需要复制的文件与执行步骤，避免仅根据名称判断用途。",
+    "tagline": "Claude Code 模板与 Skills",
+    "summary": "AITmpl 是 Claude Code Templates 的组件目录，可搜索 Skills、子代理、钩子和 MCP 服务器，预览安装会写入的文件。选择组件时，先核对它需要哪些工具、会修改哪些项目配置。",
+    "aiSummary": "想复用一套任务步骤时，先读 Skill 的 SKILL.md 和随附脚本。如果组件还会添加钩子，核对触发事件和要执行的命令。",
     "featured": true,
     "recommended": false,
     "trustLevel": "medium",
     "status": "active",
     "sourceUrls": [
-      "https://aitmpl.com/"
+      "https://aitmpl.com/",
+      "https://github.com/davila7/claude-code-templates"
     ],
     "addedAt": "2026-06-24",
-    "updatedAt": "2026-06-24"
+    "updatedAt": "2026-12-15"
   },
   {
     "id": "github-com-anthropics-skills",

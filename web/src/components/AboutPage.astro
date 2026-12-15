@@ -5,9 +5,9 @@ import { localizePath, type Language } from '../lib/i18n';
 const { lang = 'en' } = Astro.props as { lang?: Language };
 const zh = lang === 'zh';
 const title = zh ? '关于 SkillFlux' : 'About SkillFlux';
-const description = zh ? 'SkillFlux 提供小模型训练数据和验证结果。你可以核对数据来源、许可和运行证据，再在自己的环境中训练模型。' : 'SkillFlux provides training data and verification results for small models. Review the sources, licenses and run evidence, then train in your own environment.';
+const description = zh ? '了解 SkillFlux 如何整理 AI Agent Skills 来源、检查文件、记录运行证据，并为小模型训练筛选数据。' : 'Learn how SkillFlux catalogs AI agent skills, checks files, records run evidence and selects data for training small models.';
 ---
-<BaseLayout lang={lang} title={title} description={description}>
+<BaseLayout lang={lang} title={zh ? '关于 Skill 来源与训练数据' : 'About the skill directory and training data'} description={description}>
   <main id="main-content" class="page-shell">
     <PageHeader title={title} lede={description} breadcrumb={[{ label: zh ? '首页' : 'Home', href: localizePath('/', lang) }, { label: title }]} />
     <div class="about-body">

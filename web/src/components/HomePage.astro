@@ -9,6 +9,7 @@ import { getHomePicks } from '../lib/home-picks';
 import { getSiteCopy, localizePath, type Language } from '../lib/i18n';
 import { classifyDirectorySites, getReleaseBundle } from '../lib/releases';
 import { getTrainingCatalog } from '../lib/training-catalog';
+import { getIndexableSkillViews } from '../lib/skills';
 
 const { lang = 'en' } = Astro.props as { lang?: Language };
 const zh = lang === 'zh';
@@ -25,10 +26,12 @@ const demo = bundle.manifest.review_status === 'approved' && bundle.manifest.dat
   ? bundle.traces.find(trace => trace.trace_id === 'demo-trace-001' && trace.task.synthetic
     && trace.verification.verdict === 'pass' && trace.verification.checks.some(check => check.actual === '=SUM(B2:B13)'))
   : undefined;
-const title = t('Teach your small model a practical skill', '让你的小模型学会专业技能');
+const checked = getIndexableSkillViews().length;
+const title = t('AI Agent Skills Directory & Small Model Training', 'AI Agent Skills 目录与小模型训练');
 const description = ready
-  ? t('Find examples of tool use and error recovery. Check how the same model performs before and after training without the original Skill.', '从工具调用和纠错过程中学习。看小模型在不加载原 Skill 时，训练前后表现如何。')
-  : t('Turn verified Skill runs into training examples for small models. Our first datasets are in preparation.', '从 Skill 运行中筛选经过验证的操作，让小模型学会独立完成任务。首批训练数据正在准备中。');
+  ? t('Find training data for small models. Compare tool use and error recovery before and after training without the original Skill.', '查找小模型训练数据，对比同一模型在不加载原 Skill 时，训练前后调用工具和纠正错误的表现。')
+  : t(`Browse ${stats.resourceCount} AI agent skill sources and static checks for ${checked} skills. Explore example runs while we prepare the first training datasets for small models.`,
+      `浏览 ${stats.resourceCount} 个 AI Agent Skill 来源和 ${checked} 个 Skill 的静态体检报告，查看工具调用与纠错示例。首批小模型训练数据正在准备中。`);
 const steps = [
   { icon: 'list-tree', title: t('Pick a task', '选任务和模型'), text: t('Match the task to your base model, revision and tools.', '按任务找到训练包，核对模型版本和所需工具。') },
   { icon: 'shield-check', title: t('Check the evidence', '核对训练效果'), text: t('Compare results on unseen tasks without the original Skill. Check license terms and cost.', '看模型脱离原 Skill 后在新任务上的表现，确认许可和成本。') },
@@ -38,7 +41,9 @@ const homeUpdatedAt = [catalog.generated_at.slice(0, 10), stats.updatedAt, relea
 const picks = ready ? [] : getHomePicks().slice(0, demo ? 2 : 3);
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={href('/')} pageClass="sf-home" jsonLd={[
-  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'SkillFlux', url: absoluteUrl(href('/')), description, potentialAction: { '@type': 'SearchAction', target: `${absoluteUrl(href('/data/'))}?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
+  { '@context': 'https://schema.org', '@type': 'WebSite', '@id': absoluteUrl('/#website'), name: 'SkillFlux',
+    url: absoluteUrl('/'), inLanguage: ['en', 'zh-CN'], publisher: { '@id': absoluteUrl('/#organization') }, description,
+    potentialAction: { '@type': 'SearchAction', target: `${absoluteUrl(href('/data/'))}?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
   { '@context': 'https://schema.org', '@type': 'WebPage', name: title, url: absoluteUrl(href('/')), description, dateModified: homeUpdatedAt }
 ]}>
   <main id="main-content">

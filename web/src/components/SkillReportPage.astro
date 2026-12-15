@@ -26,7 +26,16 @@ const site = getSiteBySlug(skill.sourceSiteSlug);
 const siteName = site ? getSiteCopy(site, lang).name : skill.sourceSiteSlug;
 const checkText = new Map(CHECK_REGISTRY.map(item => [item.id, zh ? item.zh : item.en]));
 const title = t(`${name} · Skill report`, `${name} · Skill 报告`);
-const description = skill.summary[lang];
+const pageTitle = !zh && title.length > 48 ? name : title;
+const summary = skill.summary[lang];
+let description = summary;
+if (health && !view.healthStale) {
+  if (zh && summary.length < 70) {
+    description += `${health.checks.length} 项静态检查中有 ${view.counts.warn} 项警告、${view.counts.fail} 项失败。`;
+  } else if (!zh && summary.length > 160) {
+    description = `Review ${name} by ${skill.author.name} at commit ${shortSha(health.commitSha)}. See results from ${health.checks.length} static checks, license details and the original source.`;
+  }
+}
 const statusLabel: Record<string, [string, string]> = { pass: ["Pass", "通过"], warn: ["Warning", "警告"], fail: ["Fail", "失败"], info: ["Info", "提示"] };
 const statusOrder = ["fail", "warn", "info", "pass"];
 // Details such as scripts.present are comma-separated paths; three or more collapse behind a count.
@@ -54,11 +63,11 @@ const jsonLd = [
   ] },
 ];
 ---
-<BaseLayout lang={lang} title={title} description={description} canonicalPath={path} jsonLd={jsonLd} noindex={!view.indexable} markdownAlternate={view.indexable ? `/skills/${view.skill.id}.md` : undefined}>
+<BaseLayout lang={lang} title={pageTitle} description={description} canonicalPath={path} jsonLd={jsonLd} noindex={!view.indexable} markdownAlternate={view.indexable ? `/skills/${view.skill.id}.md` : undefined}>
   <main id="main-content" class="page-shell">
     <PageHeader title={title} breadcrumb={[{ label: t("Home", "首页"), href: localizePath("/", lang) }, { label: t("Skills", "Skill 数据"), href: localizePath("/skills/", lang) }, { label: name }]}>
       <Fragment slot="eyebrow">{category.label[lang]} · {skill.author.name}</Fragment>
-      <p class="page-lede key-finding" data-seo-field="key-finding">{description}</p>
+      <p class="page-lede key-finding" data-seo-field="key-finding">{summary}</p>
       <p class="page-meta">{t('Updated', '更新于')} <time datetime={view.dateModified}>{view.dateModified}</time> · <a href={methodologyPath} data-seo-field="methodology-link">{t('Evaluation method', '验证方法说明')} v{methodologyVersion}</a> · <a href={treeUrl} rel="noopener noreferrer">{t('Original source', '查看原始版本')} <Icon name="external" size={15} /></a></p>
       {view.healthStale && <p class="content-disclosure">{t("The pinned commit changed after the last health check; results below describe the earlier commit.", "钉定提交在上次体检后发生变化，下方结果对应的是之前的提交。")}</p>}
     </PageHeader>

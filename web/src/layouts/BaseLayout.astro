@@ -49,6 +49,7 @@ const bilingual = !noindex || /^\/(?:zh\/)?(?:traces|datasets)\//.test(canonical
 const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "Organization",
+  "@id": absoluteUrl("/#organization"),
   name: SITE.name,
   alternateName: SITE.shortName,
   url: SITE.url,

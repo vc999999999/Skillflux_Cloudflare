@@ -9,9 +9,9 @@ export interface Scenario {
 
 export const scenarios: Scenario[] = [
   {
-    slug: 'choose-a-source', updatedAt: '2026-10-29',
-    title: { zh: '官方合集、市场和社区仓库，应该怎么选？', en: 'Vendor collections, marketplaces or community repositories?' },
-    summary: { zh: '先看任务、来源和维护证据，再决定是否安装。黄页收录只说明来源存在，不等于其中每个 Skill 都经过测试。', en: 'Start with your task, provenance and maintenance evidence. Directory inclusion shows that a source exists; it does not mean every skill in it was tested.' },
+    slug: 'choose-a-source', updatedAt: '2026-12-15',
+    title: { zh: '官方合集、市场和社区仓库，应该怎么选？', en: 'Which skill source fits your task?' },
+    summary: { zh: '先看任务、来源和维护证据，再决定是否安装。黄页收录只说明来源存在，不等于其中每个 Skill 都经过测试。', en: 'Start with a task, compare official collections, marketplaces and repositories, then check maintenance records and try a skill in a test project.' },
     sourceCategories: ['official', 'marketplace', 'repo'],
     sections: [
       { title: { zh: '先写下你需要的结果', en: 'Describe the result you need' }, body: { zh: '用一句话描述任务的输入和期望输出，例如“把访谈记录整理成带证据索引的结论”。再确认你使用的宿主，以及是否允许联网或执行代码。来源的名气不能代替任务匹配。', en: 'Describe the input and expected output in one sentence, such as turning interview notes into findings with evidence references. Check the host and whether network or code execution is permitted. A familiar source does not guarantee a task fit.' } },

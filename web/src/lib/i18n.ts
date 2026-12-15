@@ -171,7 +171,7 @@ export const pageCopy: Record<Language, PageCopy> = {
   zh: {
     htmlLang: "zh-CN",
     locale: "zh-CN",
-    siteDescription: "查找教小模型专业技能的训练数据，按模型修订核对工具依赖、许可与训练效果。浏览 Skill 网站和运行证据，追溯每个示例的来源。",
+    siteDescription: "SkillFlux 帮开发者查找 AI Agent Skills、核对静态体检和运行证据，并为小模型训练选择数据。",
     titleSuffix: "让你的小模型学会专业技能",
     nav: {
       homeLabel: "SkillFlux 首页",
@@ -224,13 +224,13 @@ export const pageCopy: Record<Language, PageCopy> = {
     },
     guidesPage: {
       eyebrow: "指南",
-      indexTitle: "skill / MCP 上手指南",
-      indexLede: "从哪里下载、如何挑选来源、怎么接入 agent——这些高频问题的答案，整理成可直接引用的长文。",
-      indexDescription: "SkillFlux 指南：Claude Skills 下载、skill 来源挑选、MCP 接入等实操长文。",
+      indexTitle: "Agent Skills 选型与安装指南",
+      indexLede: "比较官方合集、市场和开源仓库，再按项目需要选择 Claude Code 的安装位置。",
+      indexDescription: "了解如何挑选 Agent Skills 来源、核对文件和许可，以及在本机的 Claude Code 中安装项目或个人 Skill。",
       updatedPrefix: "更新于",
       readMore: "阅读全文",
       ctaTitle: "看完就想动手？",
-      ctaBody: "SkillFlux 是精选 skill 的包管理器，一条命令接入 agent，按需安装、持续更新。"
+      ctaBody: "浏览来源目录，查看静态体检报告，再回到原始仓库核对版本与安装要求。"
     },
     insightsPage: {
       eyebrow: "Skill 拆解",
@@ -261,10 +261,10 @@ export const pageCopy: Record<Language, PageCopy> = {
     },
     collections: {
       tagEyebrow: "标签",
-      tagHeading: (tag) => `「${tag}」相关的 skill/MCP 入口`,
+      tagHeading: (tag) => `「${tag}」相关来源`,
       tagLede: (tag, count) => `已收录 ${count} 个带「${tag}」标识的 skill/MCP 来源，覆盖官方厂商、市场、开源仓库和社区榜单。逐条查看类型、语言、定价和可信度，再决定跳转哪一个。`,
-      tagTitle: (tag) => `${tag} skill/MCP 入口合集`,
-      tagDescription: (tag, count) => `SkillFlux 收录的 ${count} 个「${tag}」相关 skill/MCP 来源目录：类型、语言、定价、可信度一览。`,
+      tagTitle: (tag) => `${tag} 资源目录与来源`,
+      tagDescription: (tag, count) => `浏览 ${count} 个带有「${tag}」标签的来源，核对原站、资源类型与使用限制，找到适合自己任务的 Skill 或 MCP 工具。`,
       categoryEyebrow: "来源类型",
       categoryLede: (label, count) => `${label} 类目下已收录 ${count} 个 skill/MCP 来源。按语言和可信度细筛，先看详情再跳转原站。`,
       categoryTitle: (label) => `${label} · skill/MCP 来源目录`,
@@ -329,7 +329,7 @@ export const pageCopy: Record<Language, PageCopy> = {
   en: {
     htmlLang: "en",
     locale: "en",
-    siteDescription: "Explore training data for small models. Check model revisions, tools, licenses and results, then trace examples back to their runs and skill sources.",
+    siteDescription: "SkillFlux helps developers find AI agent skills, review static checks and run evidence, and choose training data for small models.",
     titleSuffix: "Teach your small model a practical skill",
     nav: {
       homeLabel: "SkillFlux home",
@@ -382,19 +382,19 @@ export const pageCopy: Record<Language, PageCopy> = {
     },
     guidesPage: {
       eyebrow: "Guides",
-      indexTitle: "skill / MCP getting-started guides",
-      indexLede: "Where to download, how to pick a source, how to connect an agent — the answers to these common questions, written as long-form you can quote.",
-      indexDescription: "SkillFlux guides: downloading Claude Skills, choosing a skill source, connecting MCP, and more.",
+      indexTitle: "Agent skill selection and installation guides",
+      indexLede: "Compare official collections, marketplaces and repositories, then choose where to install a skill in Claude Code.",
+      indexDescription: "Learn how to choose a source for agent skills, check files and licenses, and install a skill for one Claude Code project or your personal workspace.",
       updatedPrefix: "Updated",
       readMore: "Read more",
       ctaTitle: "Ready to try it?",
-      ctaBody: "SkillFlux is a package manager for curated skills — one command connects your agent, install on demand, always maintained."
+      ctaBody: "Browse the directory, read a health check and confirm the version and installation requirements at the original repository."
     },
     insightsPage: {
       eyebrow: "Skill deep-dives",
-      indexTitle: "Skill deep-dives: expert workflows and pain points, by industry",
-      indexLede: "We take outstanding agent skills apart: which industry pain they solve, how the encoded workflow runs, where the expert judgment hides, and where the limits are. Written for humans — and for AI to learn from.",
-      indexDescription: "SkillFlux skill deep-dives: analyses of outstanding agent skills — workflows, expert judgment, industry pain points, with full source attribution.",
+      indexTitle: "Agent skill workflows and limitations",
+      indexLede: "Read the original Chinese articles to see how individual skills handle tasks, what tools they require and where they fall short.",
+      indexDescription: "Read Chinese-language analyses of agent skills for HTML explanations, software planning and illustration, with sources, workflows and limitations.",
       updatedPrefix: "Updated",
       readMore: "Read the deep-dive",
       industryLabel: "Industry",
@@ -419,14 +419,14 @@ export const pageCopy: Record<Language, PageCopy> = {
     },
     collections: {
       tagEyebrow: "Tag",
-      tagHeading: (tag) => `${tag} skill/MCP entries`,
+      tagHeading: (tag) => `Sources tagged “${tag}”`,
       tagLede: (tag, count) => `${count} skill/MCP sources tagged ${tag}, spanning official vendors, marketplaces, open-source repos, and community rankings. Check each entry's type, language, pricing, and trust before you jump.`,
-      tagTitle: (tag) => `${tag} skill/MCP directory`,
-      tagDescription: (tag, count) => `A directory of ${count} ${tag} skill/MCP sources indexed by SkillFlux — type, language, pricing, and trust at a glance.`,
+      tagTitle: (tag) => `${tag} – Sources and repositories`,
+      tagDescription: (tag, count) => `Browse ${count} sources tagged “${tag}”. Check each source’s scope, limitations and original link before choosing a skill or MCP tool.`,
       categoryEyebrow: "Source type",
-      categoryLede: (label, count) => `${count} skill/MCP sources in the ${label} category. Refine by language and trust, review details, then visit the source.`,
-      categoryTitle: (label) => `${label} · skill/MCP source directory`,
-      categoryDescription: (label, count) => `${count} ${label} skill/MCP sources indexed by SkillFlux, with type, language, pricing, and trust signals.`,
+      categoryLede: (label, count) => `Browse ${count} sources in ${label}. Open a listing to check the original project, its intended use and limitations.`,
+      categoryTitle: (label) => `${label} · Skill and MCP sources`,
+      categoryDescription: (label, count) => `Explore ${count} listings in ${label}. Compare skill and MCP sources by type, language and pricing, then follow links to the original projects.`,
       browseTagsTitle: "Browse by tag",
       browseTagsNote: "Each tag is its own landing page so search engines and AI can index the catalog by topic."
     },

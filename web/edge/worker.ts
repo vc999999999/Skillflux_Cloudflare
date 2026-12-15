@@ -16,20 +16,9 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    if (['skillflux.cn', 'www.skillflux.cn', 'www.skillflux.app'].includes(url.hostname)) {
-      // The .cn domain served Chinese pages at the root; keep that reader on Chinese.
-      // Machine files (.txt, .json, .xml) keep their path.
-      const chinese = url.hostname.endsWith('skillflux.cn') && !machineFile(url.pathname)
-        && !/^\/(?:zh|en)(?:\/|$)/.test(url.pathname);
-      url.protocol = 'https:';
-      url.hostname = primaryHost;
-      if (chinese) url.pathname = `/zh${url.pathname}`;
-      return Response.redirect(url.href, 308);
-    }
-    if (url.protocol === 'http:' && !loopback) {
-      url.protocol = 'https:';
-      return Response.redirect(url.href, 308);
-    }
+    const fromChina = url.hostname === 'skillflux.cn' || url.hostname === 'www.skillflux.cn';
+    const changeHost = fromChina || url.hostname === 'www.skillflux.app';
+    const upgrade = url.protocol === 'http:' && !loopback;
     if (/^\/(?:_worker\.js|\.assetsignore)\/?$/.test(url.pathname)) {
       return new Response('Not found', { status: 404, headers: { 'X-Robots-Tag': 'noindex, follow' } });
     }
@@ -38,20 +27,29 @@ export default {
     if (__WITHDRAWN__.some(prefix => path.startsWith(prefix))) {
       return new Response(null, { status: 410, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
     }
-    const decision = resolveRoute(url.pathname, redirects, gone);
-    if (decision?.kind === 'redirect') return Response.redirect(new URL(decision.location + url.search, url.origin).href, 301);
+    // Resolve language, renamed slugs, index files and host in a single response.
+    // The .cn root was Chinese. Machine files have no language prefix.
+    const errorPage = /^\/(?:zh\/)?404(?:\.html)?\/?$/.test(url.pathname);
+    let target = url.pathname.replace(/\/index\.html$/, '/');
+    if (fromChina && !machineFile(target) && !/^\/(?:zh|en)(?:\/|$)/.test(target)) {
+      target = `/zh${target}`;
+    }
+    const decision = resolveRoute(target, redirects, gone);
     if (decision?.kind === 'gone') return new Response(request.method === 'HEAD' ? null : renderGonePage(), { status: 410, statusText: 'Gone', headers: GONE_HEADERS });
-
-    const indexPath = url.pathname.replace(/index\.html$/, '');
-    const canonicalPath = indexPath.endsWith('/') ? indexPath : `${indexPath}/`;
-    if (pages.has(canonicalPath) && canonicalPath !== url.pathname) {
-      return Response.redirect(new URL(canonicalPath + url.search, url.origin).href, 301);
+    if (decision) target = decision.location;
+    if (!errorPage && !target.endsWith('/') && pages.has(`${target}/`)) target += '/';
+    const moved = changeHost || target !== url.pathname;
+    if (moved || upgrade) {
+      if (changeHost) url.hostname = primaryHost;
+      if (changeHost || upgrade) url.protocol = 'https:';
+      url.pathname = target;
+      return Response.redirect(url.href, moved && ['GET', 'HEAD'].includes(request.method) ? 301 : 308);
     }
 
     // force-trailing-slash serves the 404.html asset at /404/ with status 200.
     // Fetch that canonical asset directly and preserve its body as an actual error.
-    const errorPage = /^\/404(?:\.html)?\/?$/.test(url.pathname);
-    const assetRequest = errorPage ? new Request(new URL('/404/', url), request) : request;
+    const errorAsset = url.pathname.startsWith('/zh/') ? '/zh/404/' : '/404/';
+    const assetRequest = errorPage ? new Request(new URL(errorAsset, url), request) : request;
     const response = await env.ASSETS.fetch(assetRequest);
     const result = new Response(response.body, {
       status: errorPage ? 404 : response.status,

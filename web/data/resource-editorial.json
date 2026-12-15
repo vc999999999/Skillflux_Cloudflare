@@ -266,14 +266,14 @@
   },
   "aitmpl-com": {
     "resourceSlug": "aitmpl",
-    "updatedAt": "2026-09-29",
+    "updatedAt": "2026-12-15",
     "primaryCapability": {
-      "zh": "Agent 模板与 Skill 发现",
-      "en": "Agent template and skill discovery"
+      "zh": "Claude Code 模板与 Skills",
+      "en": "Claude Code templates and skills"
     },
     "summary": {
-      "zh": "AITmpl 是英文 Agent Skills 集合入口，将模板和技能组织为便于浏览的列表。它适合从现成能力的组织方式入手寻找候选，再将具体条目与官方示例或原始仓库对照。",
-      "en": "AITmpl is an English-language collection of Agent Skills and templates presented as a browsable list. It helps readers find candidates through existing capability patterns, then compare individual entries with official examples or original repositories."
+      "zh": "AITmpl 是 Claude Code Templates 的组件目录，可搜索 Skills、子代理、钩子和 MCP 服务器，预览安装会写入的文件。选择组件时，先核对它需要哪些工具、会修改哪些项目配置。",
+      "en": "AITmpl is the Claude Code Templates catalog. Browse skills, subagents, hooks and MCP servers and preview the files each component writes. Check the required tools and project settings before installing a component."
     },
     "bestFor": [
       {
@@ -285,8 +285,8 @@
       "discover-skills"
     ],
     "skillFluxNote": {
-      "zh": "先区分条目是可直接引用的指令、项目模板，还是依赖脚本的能力。这些内容可能有不同的引入成本；选中后记录需要复制的文件与执行步骤，避免仅根据名称判断用途。",
-      "en": "First determine whether an entry contains reusable instructions, a project template or a capability backed by scripts. These forms can require different integration work. Record the files and steps needed before deciding from the name alone."
+      "zh": "想复用一套任务步骤时，先读 Skill 的 SKILL.md 和随附脚本。如果组件还会添加钩子，核对触发事件和要执行的命令。",
+      "en": "For a reusable workflow, read the skill’s SKILL.md and any supporting scripts. If the component adds a hook, check which event triggers it and which command it runs."
     },
     "limitations": [
       {
@@ -309,7 +309,8 @@
       }
     },
     "relatedGuideSlugs": [
-      "choosing-a-skill-source"
+      "choosing-a-skill-source",
+      "how-to-download-claude-skills"
     ]
   },
   "github-com-anthropics-skills": {

@@ -3,12 +3,17 @@ import { isFacetedUrl } from '../src/lib/indexing-policy';
 import { getGoneRoutes, getLegacyRedirects, getRedirectTarget } from '../src/lib/seo-routes';
 import { isGone } from '../src/lib/route-rules';
 import { getIndexableSites, getSites, getTagIndex, buildIndexPayload } from '../src/lib/content';
-import { isResourceIndexable } from '../src/lib/resource-editorial';
+import { isResourceIndexable, resourceDescription, resourceExcerpt } from '../src/lib/resource-editorial';
 
 describe('resource and URL indexing policy', () => {
   it('keeps the unfiltered catalog and base version indexable', () => {
     for (const prefix of ['', '/zh']) {
       const faceted = (path: string) => isFacetedUrl(new URL('https://skillflux.app' + prefix + path));
+      expect(faceted('/skills/?category=')).toBe(true);
+      expect(faceted('/skills/?category=engineering')).toBe(true);
+      expect(faceted('/skills/')).toBe(false);
+      expect(faceted('/skills/?utm_source=docs')).toBe(false);
+      expect(faceted('/skills/report/?category=engineering')).toBe(false);
       for (const key of ['q', 'capability', 'task', 'model', 'skill', 'method', 'license', 'evidence', 'language', 'version']) {
         expect(faceted('/data/?' + key + '=x')).toBe(true);
       }
@@ -34,6 +39,7 @@ describe('resource and URL indexing policy', () => {
       const legacy = site.addedAt < '2026-10-29';
       expect(getRedirectTarget(`/en/site/${site.slug}`, redirects)).toBe(legacy ? `/resource/${site.resourceSlug}/` : undefined);
       expect(getRedirectTarget(`/site/${site.slug}`, redirects)).toBe(legacy ? `/zh/resource/${site.resourceSlug}/` : undefined);
+      expect(getRedirectTarget(`/zh/site/${site.slug}`, redirects)).toBe(legacy ? `/zh/resource/${site.resourceSlug}/` : undefined);
     }
     expect(getRedirectTarget('/site/nonexistent/', redirects)).toBeUndefined();
     for (const [from, to] of Object.entries(redirects)) {
@@ -49,6 +55,22 @@ describe('resource and URL indexing policy', () => {
       expect(isGone(path, gone), path).toBe(true);
     }
     for (const path of ['/', '/directory/', '/skills/', '/registry/', '/scenarios/choose-a-source/']) expect(isGone(path, gone), path).toBe(false);
+  });
+  it('preserves source names and uses complete sentences for long resource summaries', () => {
+    const en = '.NET Skills covers performance. Review the workflow.';
+    const zh = '.NET 团队维护这份工具合集。可以检查项目的运行性能。';
+    expect(resourceExcerpt(en + ' ' + 'Long '.repeat(45), 'en')).toBe(en);
+    expect(resourceExcerpt(zh + '更多信息'.repeat(30), 'zh')).toBe(zh);
+    expect(resourceExcerpt('.NET ' + 'long '.repeat(40), 'en')).toBeUndefined();
+    expect(resourceExcerpt('Tools for .NET projects ' + 'and more '.repeat(30), 'en')).toBeUndefined();
+    expect(resourceExcerpt('Short entry.', 'en')).toBe('Short entry.');
+  });
+  it('uses a complete editorial tip when it fits, keeping the original definition intact', () => {
+    const summary = 'A collection of build tools.';
+    const tip = 'Check which compiler version the project supports.';
+    expect(resourceDescription(summary, 'en', 'Build tools', tip + ' ' + 'Additional details '.repeat(16), [])).toBe(summary + ' ' + tip);
+    expect(resourceDescription(summary, 'en', 'Build tools', 'Too long '.repeat(25), [])).toBe(summary);
+    expect(resourceDescription('完整项目介绍'.repeat(24), 'zh', '工具目录', '核对版本。', [])).toBe('工具目录。核对版本。');
   });
   it('shares indexable data while keeping incomplete and archived resources out of the quality gate', () => {
     const site = getSites()[0];

@@ -22,11 +22,11 @@ const title = t("Agent skill health checks and benchmarks", "Agent Skill 体检�
 // The benchmark column and count only mean something once a run is published.
 const showBenchmark = benchmarked > 0;
 const description = showBenchmark ? t(
-  `${views.length} agent skills from public repositories, each pinned to a commit and checked against ${CHECK_REGISTRY.length} static rules; ${benchmarked} benchmarked with Claude Code against a no-skill baseline.`,
-  `${views.length} 个来自公开仓库的 Agent Skill，均钉定到具体提交并按 ${CHECK_REGISTRY.length} 条静态规则体检；其中 ${benchmarked} 个在 Claude Code 中与不装 Skill 的基线做过对照实测。`
+  `Explore ${CHECK_REGISTRY.length} static checks for ${views.length} agent skills. Compare ${benchmarked} skills in Claude Code with and without the skill loaded. Review the source and results.`,
+  `对照 ${views.length} 个 Agent Skill 的 ${CHECK_REGISTRY.length} 项静态检查，核对源码版本和许可证。其中 ${benchmarked} 个 Skill 还可查看 Claude Code 加载前后的对照实测结果。`
 ) : t(
-  `${views.length} agent skills from public repositories, each pinned to a commit and checked against ${CHECK_REGISTRY.length} static rules. No benchmark run against a no-skill baseline has been published yet.`,
-  `${views.length} 个来自公开仓库的 Agent Skill，均钉定到具体提交并按 ${CHECK_REGISTRY.length} 条静态规则体检。与不装 Skill 基线的对照实测尚未发布。`
+  `Explore ${views.length} agent skills from public repositories. Review ${CHECK_REGISTRY.length} static checks, license details and the exact commit for each skill. No benchmarks published yet.`,
+  `查看 ${views.length} 个来自公开仓库的 Agent Skill 的 ${CHECK_REGISTRY.length} 项静态体检结果，按类别浏览，核对源码版本、许可和注意事项。目前尚未发布加载 Skill 前后的对照实测结果。`
 );
 const modified = datasetModified();
 const jsonLd = [
@@ -91,6 +91,7 @@ const jsonLd = [
     event.preventDefault();
     history.pushState(null, '', link.href);
     apply();
+    document.dispatchEvent(new Event('skillflux:filters'));
   }));
   window.addEventListener('popstate', apply);
   apply();

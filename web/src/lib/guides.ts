@@ -14,23 +14,23 @@ export const guides: Guide[] = [
   {
     slug: "how-to-download-claude-skills",
     datePublished: "2026-06-30",
-    dateModified: "2026-10-29",
+    dateModified: "2026-12-15",
     title: {
-      zh: "Claude Skills 从哪里下载：来源与安装指南",
-      en: "Where to download Claude Skills: sources and installation"
+      zh: "Claude Skills 下载来源与 Claude Code 安装指南",
+      en: "How to download and install Claude Code skills"
     },
     description: {
-      zh: "了解厂商合集、市场、开源仓库与下载包的区别，追溯原始说明，选择适合任务的 Claude Skills 来源。",
-      en: "Compare vendor collections, marketplaces, open-source repositories and packages, trace original instructions and choose a Claude Skills source for your task."
+      zh: "从 Anthropic 示例、开源仓库或市场找到 Claude Skills，检查 SKILL.md、依赖和许可，了解 Claude Code 的项目目录与个人目录如何选择。",
+      en: "Find skills in Anthropic’s examples or a marketplace. Check SKILL.md, dependencies and licensing, then pick a project or personal folder in Claude Code."
     }
   },
   {
     slug: "choosing-a-skill-source",
     datePublished: "2026-06-30",
-    dateModified: "2026-10-29",
+    dateModified: "2026-12-15",
     title: {
       zh: "如何挑选 skill 来源：合集、市场、仓库怎么选",
-      en: "How to choose a skill source: collections vs marketplaces vs repos"
+      en: "How to choose an agent skill source"
     },
     description: {
       zh: "五类 skill 来源各有取舍。按可信度、更新频率、定价和适用场景，讲清楚什么时候该用哪一类。",

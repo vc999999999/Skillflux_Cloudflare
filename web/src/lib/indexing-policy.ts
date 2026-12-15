@@ -9,6 +9,7 @@ export const facetKeys = [
 
 export function isFacetedUrl(url: URL): boolean {
   const path = url.pathname.replace(/^\/(?:en|zh)\//, '/');
+  if (/^\/skills\/?$/.test(path)) return url.searchParams.has('category');
   if (/^\/(?:datasets\/[^/]+\/[^/]+|traces\/[^/]+)\/?$/.test(path)) {
     return ['profile', 'dataset', 'version'].some(key => url.searchParams.has(key));
   }

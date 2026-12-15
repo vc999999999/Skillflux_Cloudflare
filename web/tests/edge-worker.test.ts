@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { getGoneRoutes } from '../src/lib/seo-routes';
+import { getGoneRoutes, getLegacyRedirects } from '../src/lib/seo-routes';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -14,8 +14,8 @@ beforeAll(async () => {
     define: {
       __DATA_TYPES__: JSON.stringify({ '/data/v2/datasets/example/2.0.0/manifest.sig': 'application/octet-stream', '/data/v2/datasets/example/2.0.0/data/train.jsonl': 'application/x-ndjson' }),
       __WITHDRAWN__: JSON.stringify(['/data/v2/datasets/example/1.0.0/']),
-      __SEO_REDIRECTS__: JSON.stringify({ '/registry/': '/directory/', '/en/registry/': '/directory/', '/site/legacy/': '/zh/resource/legacy/', '/en/site/legacy/': '/resource/legacy/' }),
-      __SEO_PAGES__: JSON.stringify(['/', '/directory/', '/explorer/', '/zh/explorer/', '/guides/', '/404.html']),
+      __SEO_REDIRECTS__: JSON.stringify({ ...getLegacyRedirects(), '/site/legacy/': '/zh/resource/legacy/', '/en/site/legacy/': '/resource/legacy/' }),
+      __SEO_PAGES__: JSON.stringify(['/', '/directory/', '/zh/directory/', '/explorer/', '/zh/explorer/', '/guides/', '/404.html', '/zh/404/']),
       __SEO_GONE__: JSON.stringify(getGoneRoutes())
     }
   });
@@ -63,7 +63,7 @@ beforeAll(async () => {
 function assets() {
   const fetch = vi.fn(async (request: Request) => {
     const url = new URL(request.url);
-    if (url.pathname === '/404/') {
+    if (url.pathname === '/404/' || url.pathname === '/zh/404/') {
       return new Response(request.method === 'HEAD' ? null : '<h1>Page not found</h1>', {
         headers: { 'Content-Type': 'text/html', 'Cache-Control': 'public, max-age=0, must-revalidate' }
       });
@@ -87,10 +87,10 @@ describe('production edge routing', () => {
     expect((await request('datasets/example/2.0.0/data/train.jsonl')).headers.get('Content-Type')).toContain('application/x-ndjson');
   });
   it.each(['skillflux.app', 'www.skillflux.app'])('sends public HTTP on %s to the primary HTTPS domain', async host => {
-    for (const path of ['/registry/', '/directory/', '/guides/?utm_source=docs']) {
+    for (const path of ['/directory/', '/guides/?utm_source=docs']) {
       const { fetch, env } = assets();
       const response = await worker.fetch(new Request(`http://${host}${path}`), env);
-      expect(response.status).toBe(308);
+      expect(response.status).toBe(host === 'skillflux.app' ? 308 : 301);
       expect(response.headers.get('Location')).toBe(`https://skillflux.app${path}`);
       expect(fetch).not.toHaveBeenCalled();
     }
@@ -99,7 +99,7 @@ describe('production edge routing', () => {
   it('redirects www.skillflux.app to the primary domain without fetching assets', async () => {
     const { fetch, env } = assets();
     const response = await worker.fetch(new Request('https://www.skillflux.app/directory/?q=agent'), env);
-    expect(response.status).toBe(308);
+    expect(response.status).toBe(301);
     expect(response.headers.get('Location')).toBe('https://skillflux.app/directory/?q=agent');
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -110,7 +110,17 @@ describe('production edge routing', () => {
       ['/directory/?q=agent', '/zh/directory/?q=agent'],
       ['/resource/anthropic-skills/', '/zh/resource/anthropic-skills/'],
       ['/zh/guides/', '/zh/guides/'],
-      ['/en/guides/', '/en/guides/'],
+      ['/directory', '/zh/directory/'],
+      ['/en/', '/'],
+      ['/en/guides/', '/guides/'],
+      ['/en/tag/qoder/', '/tag/qoder/'],
+      ['/site/skillsdirectory-com/', '/zh/resource/skills-directory/'],
+      ['/zh/site/skillsdirectory-com', '/zh/resource/skills-directory/'],
+      ['/en/site/aitmpl-com/?ref=legacy', '/resource/aitmpl/?ref=legacy'],
+      ['/category/directory/', '/zh/source-type/directory/'],
+      ['/registry/', '/zh/directory/'],
+      ['/en/registry/', '/directory/'],
+      ['/sitemap-index.xml', '/sitemap.xml'],
       ['/llms.txt', '/llms.txt'],
       ['/datasets/example/2.0.0?profile=p', '/zh/datasets/example/2.0.0?profile=p'],
       ['/datasets/example/2.0.0.md', '/datasets/example/2.0.0.md'],
@@ -123,11 +133,24 @@ describe('production edge routing', () => {
       for (const scheme of ['http', 'https']) {
         const { fetch, env } = assets();
         const response = await worker.fetch(new Request(`${scheme}://${host}${from}`), env);
-        expect(response.status).toBe(308);
+        expect(response.status).toBe(301);
         expect(response.headers.get('Location')).toBe(`https://skillflux.app${to}`);
         expect(fetch).not.toHaveBeenCalled();
       }
     }
+  });
+
+  it('resolves migrated paths even on the primary host and preserves request methods', async () => {
+    const { fetch, env } = assets();
+    for (const host of ['skillflux.app', 'www.skillflux.app']) {
+      const res = await worker.fetch(new Request(`http://${host}/zh/site/skillsdirectory-com/?x=1`, { method: 'HEAD' }), env);
+      expect(res.status).toBe(301);
+      expect(res.headers.get('Location')).toBe('https://skillflux.app/zh/resource/skills-directory/?x=1');
+    }
+    const post = await worker.fetch(new Request('https://skillflux.cn/en/site/aitmpl-com', { method: 'POST' }), env);
+    expect(post.status).toBe(308);
+    expect(post.headers.get('Location')).toBe('https://skillflux.app/resource/aitmpl/');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each(['localhost', '127.0.0.1', '[::1]'])('keeps local HTTP development working on %s', async host => {
@@ -138,7 +161,7 @@ describe('production edge routing', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it.each(['/404', '/404/', '/404.html'])('serves %s as a real 404 without the asset redirect or soft 404', async path => {
+  it.each(['/404', '/404/', '/404.html', '/zh/404', '/zh/404/', '/zh/404.html'])('serves %s as a real 404 without the asset redirect or soft 404', async path => {
     const { fetch, env } = assets();
     const response = await worker.fetch(new Request(`https://skillflux.app${path}?test=1`), env);
     expect(response.status).toBe(404);
@@ -146,7 +169,7 @@ describe('production edge routing', () => {
     expect(response.headers.get('Location')).toBeNull();
     expect(response.headers.get('Content-Type')).toBe('text/html');
     expect(await response.text()).toBe('<h1>Page not found</h1>');
-    expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe('/404/');
+    expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe(path.startsWith('/zh/') ? '/zh/404/' : '/404/');
   });
 
   it('keeps error HEAD responses bodyless and ordinary missing pages at 404', async () => {
@@ -216,6 +239,8 @@ describe('production edge routing', () => {
 
     for (const [path, expectedCanonical] of [
       ['/explorer/?verdict=pass&page=2', 'https://skillflux.app/explorer/'],
+      ['/skills/?category=media', 'https://skillflux.app/skills/'],
+      ['/zh/skills/?category=design', 'https://skillflux.app/zh/skills/'],
       ['/data/?q=xlsx&method=LoRA', 'https://skillflux.app/data/'],
       ['/zh/data/?capability=excel&task=repair', 'https://skillflux.app/zh/data/'],
       ['/zh/datasets/example/1.0.0/?profile=test', 'https://skillflux.app/zh/datasets/example/1.0.0/'],
@@ -234,7 +259,7 @@ describe('production edge routing', () => {
     expect(cleanExplorer.headers.get('X-Robots-Tag')).toBeNull();
 
     const cnExplorer = await worker.fetch(new Request('https://skillflux.cn/explorer/?verdict=pass'), htmlEnv);
-    expect(cnExplorer.status).toBe(308);
+    expect(cnExplorer.status).toBe(301);
     expect(cnExplorer.headers.get('Location')).toBe('https://skillflux.app/zh/explorer/?verdict=pass');
 
     const missingTrace = await worker.fetch(new Request('https://skillflux.app/traces/does-not-exist/'), htmlEnv);

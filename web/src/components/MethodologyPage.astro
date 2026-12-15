@@ -17,12 +17,15 @@ const path = localizePath(isIndex ? "/methodology/" : `/methodology/v${current.v
 const training = current.version === '2';
 const title = isIndex ? t("How we verify skill learning", "如何判断小模型学会了技能") : training
   ? t("Methodology v2 · Training and transfer", "方法说明 v2 · 技能内化与迁移评测")
-  : t("Methodology v1 · Static health check and Claude Code benchmark", "方法论 v1 · 静态体检与 Claude Code 实测");
-const description = training ? t(
+  : t("Skill checks and Claude Code benchmarks v1", "方法论 v1 · 静态体检与 Claude Code 实测");
+const description = isIndex ? t(
+  "Compare SkillFlux methods for static skill checks, Claude Code benchmarks and small model training. Find the version used in each report.",
+  "查看 SkillFlux 各版验证方法，了解静态体检、Claude Code 对照实测和小模型迁移评测分别能回答哪些问题，并核对报告所用的版本。"
+) : training ? t(
   "A teacher can use a Skill to solve a task. To test learning, compare the same student before and after training on unseen tasks without that Skill.",
   "教师可以借助 Skill 完成任务。要判断学生是否学会了技能，需要对比同一个学生在训练前后、不加载原 Skill 时完成未见任务的表现。"
 ) : t(
-  "SkillFlux pins each skill to a commit, runs a static health check of the files, and benchmarks selected skills in Claude Code against an identical run without the skill, reporting 95% intervals.",
+  "See how SkillFlux checks the files at a specific commit and compares Claude Code runs with and without a skill, including 95% confidence intervals.",
   "SkillFlux 把每个 Skill 钉定到一个提交，对文件做静态体检；对选定的 Skill 在 Claude Code 中与不装 Skill 的相同运行做对照实测，并报告 95% 置信区间。"
 );
 const jsonLd = [

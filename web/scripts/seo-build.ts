@@ -15,6 +15,7 @@ export type BuiltPage = {
   redirect: boolean;
   alternates: Array<{ language: string; href: string }>;
   links: string[];
+  crawlLinks: string[];
   lastmod?: string;
   issues: string[];
 };
@@ -41,6 +42,13 @@ function elements(node: Node): ElementNode[] {
 }
 function attribute(node: ElementNode, name: string): string { return decodeHTML(node.attributes[name] ?? ''); }
 function hasRel(node: ElementNode, rel: string): boolean { return attribute(node, 'rel').toLowerCase().split(/\s+/).includes(rel); }
+function isVisibleAnchor(node: ElementNode): boolean {
+  if (hasRel(node, 'nofollow') || !attribute(node, 'href')) return false;
+  for (let current: Node = node; current.type === ELEMENT_NODE; current = current.parent) {
+    if (current.name === 'template' || 'hidden' in current.attributes) return false;
+  }
+  return true;
+}
 function pagePath(file: string): string {
   const normalized = `/${file.replaceAll('\\', '/')}`;
   return normalized.endsWith('/index.html') ? normalized.slice(0, -10) : normalized;
@@ -84,6 +92,7 @@ export function inspectHtml(file: string, html: string): BuiltPage {
   const mainElements = mains.flatMap(elements);
   const mainText = compact(mains.map(node => textContent(node)).join(' '));
   const links = mainElements.filter(node => node.name === 'a' && attribute(node, 'href')).map(node => attribute(node, 'href'));
+  const crawlLinks = select('a').filter(isVisibleAnchor).map(node => attribute(node, 'href'));
   const schemas: Record<string, unknown>[] = [];
   for (const node of select('script').filter(node => attribute(node, 'type').toLowerCase() === 'application/ld+json')) {
     try { schemas.push(...schemaObjects(JSON.parse(textContent(node, true)))); }
@@ -95,7 +104,7 @@ export function inspectHtml(file: string, html: string): BuiltPage {
   const lastmod = dates.filter(validDate).sort((left, right) => Date.parse(left) - Date.parse(right)).at(-1);
   if (indexable) {
     if (titles.length !== 1 || !title) issues.push('exactly one nonempty title required');
-    if (descriptions.length !== 1 || !description) issues.push('exactly one nonempty meta description required');
+    if (descriptions.length !== 1 || !/[\p{L}\p{N}]/u.test(description)) issues.push('exactly one nonempty meta description required');
     if (canonicalNodes.length !== 1 || !canonical) issues.push('exactly one canonical required');
     if (select('h1').length !== 1 || !compact(select('h1').map(node => textContent(node)).join(''))) issues.push('exactly one nonempty H1 required');
     if (mains.length !== 1 || mainText.length < 40) issues.push('one main with meaningful rendered body text required');
@@ -140,7 +149,7 @@ export function inspectHtml(file: string, html: string): BuiltPage {
   }
   return { file, path, language, title, description, canonical, indexable, redirect,
     alternates: select('link').filter(node => hasRel(node, 'alternate') && attribute(node, 'hreflang')).map(node => ({ language: attribute(node, 'hreflang').toLowerCase(), href: attribute(node, 'href') })),
-    links, ...(lastmod ? { lastmod } : {}), issues };
+    links, crawlLinks, ...(lastmod ? { lastmod } : {}), issues };
 }
 
 function parseUrl(value: string, base?: string): URL | undefined {
@@ -148,6 +157,22 @@ function parseUrl(value: string, base?: string): URL | undefined {
 }
 function languageMatches(actual: string, expected: string): boolean {
   return actual === expected || actual.split('-')[0] === expected.split('-')[0];
+}
+/** Include navigation, but never use search results or language switches to reach a page. */
+export function unreachablePages(pages: BuiltPage[]): string[] {
+  const indexable = pages.filter(page => page.indexable);
+  const byUrl = new Map(indexable.map(page => [page.canonical, page]));
+  const reached = new Set(indexable.filter(page => page.path === '/' || page.path === '/zh/'));
+  for (const page of reached) {
+    for (const href of page.crawlLinks) {
+      const link = parseUrl(href, page.canonical);
+      if (!link || link.search) continue;
+      link.hash = '';
+      const target = byUrl.get(link.href);
+      if (target && languageMatches(target.language, page.language)) reached.add(target);
+    }
+  }
+  return indexable.filter(page => !reached.has(page)).map(page => page.path);
 }
 function assertNoIssues(issues: string[]): void {
   if (issues.length) throw new Error(`SEO verification failed (${issues.length}):\n${issues.map(issue => `- ${issue}`).join('\n')}`);
@@ -250,6 +275,8 @@ export async function runSeoBuild(outDir = join(WEB_ROOT, 'dist'), site = proces
   const files = await listFiles(outDir);
   const pages = await Promise.all(files.filter(file => file.endsWith('.html')).map(async file => inspectHtml(file, await readFile(join(outDir, file), 'utf8'))));
   validatePages(pages, site, new Set(files));
+  const unreachable = unreachablePages(pages);
+  if (unreachable.length) console.warn(`No same-language link path from the homepage (${unreachable.length}): ${unreachable.join(', ')}`);
   const sitemaps = renderSitemaps(pages, site);
   validateSitemaps(sitemaps, pages, site);
   // Remove only obsolete sitemap build artifacts from the previous integration.
