@@ -1,4 +1,12 @@
 {
-  "keys": [],
+  "keys": [
+    {
+      "id": "rolo-c059803a563b87bb",
+      "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAe3p3aKvB4zCC8L8WIZjAPdcK4KGGvM8n0qPQCAqfgf0=\n-----END PUBLIC KEY-----\n",
+      "valid_from": "2026-12-16T09:33:49Z",
+      "valid_until": "2027-12-16T09:33:49Z",
+      "revoked": false
+    }
+  ],
   "origins": []
 }

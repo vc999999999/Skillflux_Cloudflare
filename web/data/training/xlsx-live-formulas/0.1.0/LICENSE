@@ -1,0 +1,21 @@
+Original data © 2026 ROLO / SkillFlux
+ROLO / SkillFlux, xlsx-live-formulas v0.1.0
+https://skillflux.app/datasets/xlsx-live-formulas/0.1.0/
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Credit the creator, link to this license and indicate modifications.
+
+CC BY 4.0 covers only original material ROLO / SkillFlux can license.
+The allowed_uses flags describe that copyright grant alone. No grant is made for
+third-party material, software or model rights. Cite the version and describe changes.
+CC BY 4.0 仅适用于 ROLO / SkillFlux 有权许可的自制内容。用途标记仅描述上述著作权许可。请注明出处、版本、许可链接和改动。
+上游指南保留原许可。来源与许可见下方。
+
+https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/xlsx
+Apache-2.0 — see licenses/upstream.txt. Model references are listed in evidence/sources.json.
+No model weights or guide contents are distributed.
+
+OpenAI service terms / OpenAI 服务条款提示
+Under §3.3(e) of the OpenAI Services Agreement, except for a defined Permitted Exception, customers may not use Output to develop AI models that compete with OpenAI products or services or let their end users do so. Check the agreement applicable to your use. This notice adds no term to CC BY 4.0.
+按 OpenAI 服务协议第 3.3(e) 条，除协议定义的允许例外外，客户不得使用输出开发与 OpenAI 产品或服务竞争的 AI 模型，也不得允许其最终用户这样做。请核对适用协议。此提示不增加 CC BY 4.0 条件。
+https://openai.com/policies/services-agreement/

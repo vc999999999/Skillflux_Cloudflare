@@ -157,19 +157,23 @@ def check_training(page, browser, base, output, evidence, worker):
     request = page.context.request
     payload = request.get(base + '/index.json').json()
     catalog = request.get(base + '/data/v2/catalog.json').json()
-    current = next((d for d in catalog['datasets'] if d['status'] == 'published'), None)
+    published = [d for d in catalog['datasets'] if d['status'] == 'published']
+    current = next((d for d in published if d['slug'] in ('lab-excel', 'xlsx-live-formulas')), None)
+    lab = current and current['slug'] == 'lab-excel'
     stats = payload['training_v2']['stats']
     assert catalog['schema_version'] == 2
-    assert stats['reproducible'] == int(bool(current))
-    assert stats['transferred'] == int(bool(current and current['evidence_level'] == 'transfer_verified'))
+    assert stats['reproducible'] == sum(any(p['canTrain'] for p in d['profiles_summary']) for d in published)
+    assert stats['transferred'] == len({c['capability_id'] for d in published
+                                        if any(p['canRecommend'] for p in d['profiles_summary']) for c in d['capabilities']})
     evidence['stats'] = stats
     evidence['files'] = check_files(request, base, payload, catalog, worker)
     evidence['checks'].append('D01 A02 A04 S01 · bytes, file inventory, machine instructions, versions, withdrawal and sitemap')
     requests = []
     page.on('request', lambda req: requests.append((req.method, urlparse(req.url).path)))
     metrics, network = {}, {}
-    version = CURRENT if current else DEMO
-    prior = next((item for item in catalog['datasets'] if item['version'] == '1.0.0'), None)
+    version = urlparse(current['page_url']).path if current else DEMO
+    profile_link = version + '?profile=' + current['default_profile_id'] if current else None
+    prior = next((item for item in catalog['datasets'] if item['slug'] == 'lab-excel' and item['version'] == '1.0.0'), None)
 
     def visit(path):
         response = page.goto(base + path, wait_until='load')
@@ -204,7 +208,7 @@ def check_training(page, browser, base, output, evidence, worker):
         expect(page.locator('#related-results a[href*="/skills/anthropics-skills-xlsx/"]').first).to_be_visible()
         expect(page.locator('#related-results a[href*="demo-trace-001"]').first).to_be_visible()
         if current:
-            expect(page.locator('#training-results [data-version-link]:visible').first).to_have_attribute('href', prefix + CURRENT + '?profile=lab-tune')
+            expect(page.locator('#training-results [data-version-link]:visible').first).to_have_attribute('href', prefix + profile_link)
         else:
             expect(page.locator('#training-empty')).to_contain_text('Excel')
 
@@ -269,6 +273,13 @@ def check_training(page, browser, base, output, evidence, worker):
                     first_row.locator('.row-ext').click(trial=True)
                     first_row.locator('h3 a').click(trial=True)
             visit(prefix + version)
+            if current and not lab:
+                expect(page.locator('[data-evidence="load_verified"]')).to_be_visible()
+                expect(page.locator('[data-agent-copy]')).to_have_count(0)
+                expect(page.locator('#cases a[download]')).to_have_count(26)
+                expect(page.locator('#samples [data-trace-link]')).to_have_count(3)
+                expect(page.locator('#results')).to_contain_text('636/636')
+                expect(page.locator('#results')).to_contain_text('26/26')
             expect(page.locator('link[hreflang="zh-CN"]')).to_have_attribute('href', 'https://skillflux.app/zh' + version)
             expect(page.locator('link[hreflang="en"]')).to_have_attribute('href', 'https://skillflux.app' + version)
             if width in (1440, 390):
@@ -276,7 +287,7 @@ def check_training(page, browser, base, output, evidence, worker):
                 if current:
                     capture(lang, 'version-full', True)
             if width == 390:
-                selector = '[data-agent-copy]:visible' if current else '[data-v1-download]'
+                selector = '[data-agent-copy]:visible' if lab else '.chooser [href="#cases"]' if current else '[data-v1-download]'
                 metrics[lang]['version_action'] = bottom(selector, 844)
                 if current:
                     metrics[lang]['files'] = bottom('.chooser [href="#files"]:visible', 844)
@@ -376,7 +387,7 @@ def check_training(page, browser, base, output, evidence, worker):
     for lang, prefix in PREFIXES.items():
         visit(prefix + '/')
         first = page.locator('#sf-search-results [role=option]').first
-        expected = prefix + CURRENT + '?profile=lab-tune' if current else re.compile('^' + prefix + '/traces/demo-trace-')
+        expected = prefix + profile_link if current else re.compile('^' + prefix + '/traces/demo-trace-')
         trigger.click()
         expect(search).to_be_focused()
         search.fill('Excel')
@@ -416,14 +427,23 @@ def check_training(page, browser, base, output, evidence, worker):
         if not current:
             expect(page.locator('#training-start')).to_be_visible()
         expect(page.locator('meta[name=robots]')).to_have_attribute('content', 'index, follow')
-        if current:
+        if lab:
             check_profile(page, prefix, current, capture, requests, visit)
+        elif current:
+            for source in ['/skills/anthropics-skills-xlsx/', '/resource/anthropic-skills/']:
+                visit(prefix + source)
+                expect(page.locator(f'[data-related-training][href="{prefix}{version}"]')).to_be_visible()
+            visit(prefix + '/data/?evidence=load_verified')
+            expect(page.locator(f'[data-version-link][href="{prefix}{profile_link}"]')).to_be_visible()
+            visit(prefix + version + '?profile=' + current['default_profile_id'])
+            expect(page.locator('[data-evidence="load_verified"]')).to_be_visible()
+            expect(page.locator('[data-agent-copy]')).to_have_count(0)
         else:
             visit(prefix + DEMO)
             assert not page.locator('[data-agent-copy]').count()
             expect(page.locator('meta[name=robots]')).to_have_attribute('content', 'noindex, follow')
     evidence['checks'].append('H04 S02 · quick links, Ctrl+K, Enter to catalog, arrow selection to detail, aliases, focus restoration, untrusted content as text')
-    if current:
+    if lab:
         check_filters(page, base, current, visit)
         evidence['checks'].append('H05 D02 D03 D04 D05 A01 · same-profile filters, targets, lineage, results, clipboard and fallback')
     no_js = browser.new_context(java_script_enabled=False)

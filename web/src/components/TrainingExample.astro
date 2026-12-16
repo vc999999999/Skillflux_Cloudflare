@@ -5,8 +5,8 @@ import { localizePath, type Language } from '../lib/i18n';
 import { exampleSteps } from '../lib/training-example';
 import type { TrainingExample, TrainingEntry } from '../lib/training-schema';
 
-type Props = { example: TrainingExample; entry: TrainingEntry; lang: Language };
-const { example, entry, lang } = Astro.props;
+type Props = { example: TrainingExample; entry: TrainingEntry; lang: Language; hasCase?: boolean };
+const { example, entry, lang, hasCase } = Astro.props;
 const t = (en: string, zh: string) => lang === 'zh' ? zh : en;
 const { sample, labels, lineage, verification } = example;
 const source = lineage.source_id && getSiteBySlug(lineage.source_id);
@@ -51,6 +51,7 @@ const badge = (target: boolean) => target ? t('Learning target', '学习目标')
       ? t('Independently replayed', '已独立重放') : t('Independent replay unavailable', '未提供独立重放')}
       {!verification.originals_public && t(' · Original files withheld', ' · 核验结论可查，原件未公开')}</small>
     <div class="links">
+      {hasCase && <a href={`#case-${sample.sample_id}`}>{t('Go to case download', '前往本题下载')} <Icon name="arrow" size={15} /></a>}
       {trace && <a data-trace-link href={`${trace}?dataset=${entry.slug}&version=${entry.version}&profile=${entry.default_profile_id}#sample-${sample.sample_id}`}>
         {t('View teacher run', '查看教师运行')} <Icon name="arrow" size={15} />
       </a>}

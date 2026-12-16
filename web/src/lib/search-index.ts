@@ -20,12 +20,13 @@ const PAGES = [
 ];
 
 /** Index each profile separately so terms can never match across models. */
-export function trainingEntries({ entry, card }: TrainingRelease, lang: Language): GlobalSearchEntry[] {
+export function trainingEntries({ entry, card, workbooks }: TrainingRelease, lang: Language): GlobalSearchEntry[] {
   const path = localizePath(`/datasets/${entry.slug}/${entry.version}/`, lang);
   const common = [
     entry.slug, entry.version, entry.title.zh, entry.title.en, card.task.zh, card.task.en,
     ...entry.task_types, ...entry.languages, entry.license, card.description.zh, card.description.en,
     ...entry.capabilities.flatMap(cap => [cap.capability_id, cap.name.zh, cap.name.en]),
+    ...(workbooks ? ['ROLO', 'Anthropic xlsx', workbooks.generator, ...workbooks.cases.map(c => c.title[lang])] : []),
     ...(!entry.requires_original_skill ? ['技能内化', 'skill internalization'] : []),
   ].join(' ');
   return entry.profiles_summary.map(profile => ({
@@ -33,7 +34,7 @@ export function trainingEntries({ entry, card }: TrainingRelease, lang: Language
     lang, kind: 'training', title: entry.title[lang],
     href: `${path}?profile=${profile.profile_id}`,
     description: `${profile.base_model} · ${profile.method} · ${evidenceLabel(profile.evidence_level, lang)} · v${entry.version}`,
-    keywords: `${common} ${profile.profile_id} ${profile.revision}`,
+    keywords: `${common} ${profile.profile_id} ${profile.revision} ${profile.evidence_level}`,
   }));
 }
 

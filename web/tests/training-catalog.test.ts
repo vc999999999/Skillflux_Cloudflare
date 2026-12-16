@@ -27,8 +27,12 @@ const rewrite = (path: string, from: string, to: string): Mutation => ({
 });
 
 describe('signed v2 catalog and immutable public data', () => {
-  it('H01: the current empty registry publishes a machine-readable zero and no fake packages', () => {
-    const { files, catalog, releases, stats, featured } = getTrainingCatalog();
+  it('H01: an empty registry publishes a machine-readable zero and no fake packages', () => {
+    const { files, catalog, releases, stats, featured } = fixtureCatalog('train', {}, dir => {
+      writeFileSync(join(dir, 'registry.json'), JSON.stringify({
+        schema_version: 2, generated_at: '2026-12-15T00:00:00Z', datasets: [],
+      }));
+    });
     expect(catalog.datasets).toEqual([]);
     expect(releases).toEqual([]);
     expect(featured).toEqual([]);
@@ -44,7 +48,30 @@ describe('signed v2 catalog and immutable public data', () => {
     expect(featured).toEqual(releases);
     expect(featured[0]!.profiles[0]).toMatchObject({ canTrain: true, canRecommend: false,
       report: { conclusion: 'regression', metrics: { ungraded: 2, regressions: ['Merged rows'] } } });
-    expect(getTrainingCatalog().releases).toEqual([]);
+    expect(getTrainingCatalog().releases.some(r => r.entry.slug === 'lab-excel')).toBe(false);
+  });
+
+  it('keeps workbook verification separate from fine-tuning and transfer evidence', () => {
+    const { releases, featured } = getTrainingCatalog();
+    const edition = releases.find(r => r.entry.slug === 'xlsx-live-formulas' && r.entry.version === '0.1.0')!;
+    expect(edition.entry).toMatchObject({ evidence_level: 'load_verified', license: 'CC-BY-4.0',
+      manifest_sha256: 'b1c0b4d2d8e5ecc41dd93d2aceeb3e7b0c333a214226111225ff6669f7751dbe' });
+    expect(edition.profiles[0]).toMatchObject({ canTrain: false, canRecommend: false, report: {
+      conclusion: 'unmeasured', updated: false, metrics: null,
+    } });
+    expect(featured).not.toContain(edition);
+    const { cases, ...evidence } = edition.workbooks!;
+    expect(evidence).toMatchObject({ calls: 37, checks: 542, extra: 94, replays: 26, zh: 13, en: 13 });
+    expect(cases.filter(c => c.split === 'train')).toHaveLength(21);
+    expect(cases.filter(c => c.split === 'validation')).toHaveLength(5);
+    expect(new Set(cases.map(c => c.file.path))).toEqual(new Set(
+      edition.manifest.files.filter(f => f.role === 'cases').map(f => f.path)));
+    expect(edition.examples).toHaveLength(3);
+    for (const { sample, lineage } of edition.examples) {
+      expect(cases.some(c => c.id === sample.sample_id && c.split === 'train')).toBe(true);
+      expect(lineage).toMatchObject({ skill_id: 'anthropics-skills-xlsx',
+        trace_url: 'https://skillflux.app/traces/' + sample.trace_id + '/' });
+    }
   });
 
   it('D01: original file bytes, manifest hash, detached binary signature and public whitelist agree', () => {

@@ -86,7 +86,7 @@ const format = demo && getDatasetsForTrace(demo.trace_id).find(ds => ds.status =
   </div>
   <div id="training-empty" role="status" hidden={published.length > 0} data-empty={!published.length ? 'true' : 'false'}>
     <Icon name="database" size={21} />
-    <p>{t('No training packs have been published yet.', '暂未发布正式训练包。')}</p>
+    <p>{!published.length && t('No training packs have been published yet.', '暂未发布正式训练包。')}</p>
   </div>
   {!published.length && <div id="training-start">
     {demo && <>

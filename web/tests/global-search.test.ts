@@ -27,14 +27,18 @@ describe('global search', () => {
     expect(isGlobalSearchEntry({ ...entry('bad'), title: 4 })).toBe(false);
     expect(isGlobalSearchEntry({ ...entry('bad'), kind: 'unknown' })).toBe(false);
   });
-  it('separates the synthetic Excel comparison, report and linked source in both languages', () => {
+  it('finds the published workbook cases separately from demos, reports and sources in both languages', () => {
     for (const lang of ['zh', 'en'] as const) {
       const entries = buildSearchEntries(lang);
       for (const query of ['xlsx', 'Ｅｘｃｅｌ', '电子表格', '公式检查', 'formulas', 'spreadsheet']) {
         const hits = searchGlobalIndex(entries, query, lang);
         expect(hits.some(item => item.kind === 'demo' && item.href.endsWith('/traces/demo-trace-001/'))).toBe(true);
         expect(hits.some(item => item.kind === 'skill' && item.href.endsWith('/skills/anthropics-skills-xlsx/'))).toBe(true);
-        expect(hits.find(item => item.kind === 'training')).toBeUndefined();
+        expect(hits[0]).toMatchObject({ kind: 'training',
+          href: localizePath('/datasets/xlsx-live-formulas/0.1.0/', lang) + '?profile=qwen3-4b-lora' });
+      }
+      for (const query of ['xlsx-live-formulas', 'GPT-6.3 Astra', 'ROLO', 'load_verified', lang === 'zh' ? '跨午夜' : 'midnight']) {
+        expect(searchGlobalIndex(entries, query, lang)[0]?.id).toContain('training:xlsx-live-formulas@0.1.0');
       }
       const matches = searchGlobalIndex(entries, 'Excel', lang);
       expect(matches.some(item => item.kind === 'source' && item.id.includes('github-com-anthropics-skills'))).toBe(true);

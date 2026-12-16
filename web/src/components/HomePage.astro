@@ -17,8 +17,12 @@ const t = (en: string, cn: string) => zh ? cn : en;
 const href = (path: string) => localizePath(path, lang);
 const stats = getDirectoryStats();
 const websiteCount = classifyDirectorySites(getSites()).dedupedCount;
-const { catalog, stats: training, featured } = getTrainingCatalog();
+const { catalog, stats: training, featured, releases } = getTrainingCatalog();
 const ready = training.reproducible > 0;
+// Publication makes a dataset discoverable. Only reproducible profiles qualify for training recommendations.
+const cards = ready ? featured : releases.filter(r => r.entry.status === 'published')
+  .sort((a, b) => b.entry.published_at.localeCompare(a.entry.published_at)).slice(0, 3);
+const hasData = cards.length > 0;
 const bundle = getReleaseBundle();
 const releaseDate = bundle.manifest.published_at.slice(0, 10);
 // This illustration describes one particular approved recording. Do not substitute an unrelated trace.
@@ -28,17 +32,17 @@ const demo = bundle.manifest.review_status === 'approved' && bundle.manifest.dat
   : undefined;
 const checked = getIndexableSkillViews().length;
 const title = t('AI Agent Skills Directory & Small Model Training', 'AI Agent Skills 目录与小模型训练');
-const description = ready
-  ? t('Find training data for small models. Compare tool use and error recovery before and after training without the original Skill.', '查找小模型训练数据，对比同一模型在不加载原 Skill 时，训练前后调用工具和纠正错误的表现。')
+const description = hasData
+  ? t('Explore tool calls from real model runs. Download individual cases, inspect the inputs and outputs, and see which checks passed.', '查看模型如何调用工具完成任务。按案例下载输入和输出文件，对照操作轨迹和验证结果。')
   : t(`Browse ${stats.resourceCount} AI agent skill sources and static checks for ${checked} skills. Explore example runs while we prepare the first training datasets for small models.`,
       `浏览 ${stats.resourceCount} 个 AI Agent Skill 来源和 ${checked} 个 Skill 的静态体检报告，查看工具调用与纠错示例。首批小模型训练数据正在准备中。`);
 const steps = [
   { icon: 'list-tree', title: t('Pick a task', '选任务和模型'), text: t('Match the task to your base model, revision and tools.', '按任务找到训练包，核对模型版本和所需工具。') },
-  { icon: 'shield-check', title: t('Check the evidence', '核对训练效果'), text: t('Compare results on unseen tasks without the original Skill. Check license terms and cost.', '看模型脱离原 Skill 后在新任务上的表现，确认许可和成本。') },
-  { icon: 'square-terminal', title: t('Train with your agent', '交给 Agent 微调'), text: t('Share a pinned version. Train and test in an environment you authorize.', '复制固定版本的使用说明，在你授权的环境中微调和自测。') },
+  { icon: 'shield-check', title: t('Check the evidence', '核对证据'), text: t('Review the checks and license for each version. Loading data alone tells you nothing about training gains.', '核对版本的验证范围和许可。数据能加载，不能说明微调会带来提升。') },
+  { icon: 'square-terminal', title: t('Inspect a case', '复核案例'), text: t('Verify file hashes, then compare the inputs, tool calls and outputs with the recorded checks.', '先核对文件哈希，再对照输入、工具调用、输出和验证结果。') },
 ];
 const homeUpdatedAt = [catalog.generated_at.slice(0, 10), stats.updatedAt, releaseDate].sort().at(-1);
-const picks = ready ? [] : getHomePicks().slice(0, demo ? 2 : 3);
+const picks = hasData ? [] : getHomePicks().slice(0, demo ? 2 : 3);
 ---
 <BaseLayout lang={lang} title={title} description={description} canonicalPath={href('/')} pageClass="sf-home" jsonLd={[
   { '@context': 'https://schema.org', '@type': 'WebSite', '@id': absoluteUrl('/#website'), name: 'SkillFlux',
@@ -52,7 +56,7 @@ const picks = ready ? [] : getHomePicks().slice(0, demo ? 2 : 3);
         <FluxRibbon />
         <div class="container">
           <h1>{zh ? <>让你的小模型<wbr />学会专业技能</> : <>Teach your small model <br />a practical skill</>}</h1>
-          {ready ? <p>{description}</p> : (
+          {hasData ? <p>{description}</p> : (
             <p>
               {zh ? <>
                 <span class="desktop-copy">从 Skill 运行中筛选经过验证的操作，让小模型学会独立完成任务。</span>
@@ -62,25 +66,25 @@ const picks = ready ? [] : getHomePicks().slice(0, demo ? 2 : 3);
             </p>
           )}
           <div class="hero-cta-row">
-            <a class="button primary" href={href(ready ? '/data/' : '/directory/')}>
-              <Icon name={ready ? 'database' : 'globe'} size={17} />
-              {ready ? t('Find training data', '查找训练数据') : t('Browse skills', '浏览 Skill 网站')}
+            <a class="button primary" href={href(hasData ? '/data/' : '/directory/')}>
+              <Icon name={hasData ? 'database' : 'globe'} size={17} />
+              {hasData ? t('Browse datasets', '浏览数据集') : t('Browse skills', '浏览 Skill 网站')}
             </a>
-            <a class="button secondary" href={href(ready ? '/directory/' : '/explorer/')}>
-              <Icon name={ready ? 'globe' : 'activity'} size={17} />
-              {ready ? t('Browse skills', '浏览 Skill 网站') : t('Explore runs', '查看运行证据')}
+            <a class="button secondary" href={href(hasData ? '/directory/' : '/explorer/')}>
+              <Icon name={hasData ? 'globe' : 'activity'} size={17} />
+              {hasData ? t('Browse skills', '浏览 Skill 网站') : t('Explore runs', '查看运行证据')}
             </a>
           </div>
         </div>
       </div>
       <div class="container">
-        {ready ? (
+        {hasData ? (
           <section class="featured" aria-labelledby="featured-title">
             <div class="section-head">
-              <h2 id="featured-title">{t('Reproducible training', '可复现训练包')}</h2>
+              <h2 id="featured-title">{ready ? t('Reproducible training', '可复现训练包') : t('Latest datasets', '最新数据集')}</h2>
               <a class="textlink" href={href('/data/')}>{t('All training data', '全部训练数据')} <Icon size={16} /></a>
             </div>
-            <div class="feature-grid">{featured.map(release => <TrainingCard release={release} lang={lang} featured />)}</div>
+            <div class="feature-grid">{cards.map(release => <TrainingCard release={release} lang={lang} featured={ready} />)}</div>
             <dl class="snapshot" aria-label={t('Training catalog totals', '正式训练目录概况')}>
               <div><dt>{t('Reproducible datasets', '可复现训练包')}</dt><dd>{training.reproducible}</dd></div>
               <div><dt>{t('Skills verified on unseen tasks', '已验证迁移的能力')}</dt><dd>{training.transferred}</dd></div>
@@ -91,7 +95,7 @@ const picks = ready ? [] : getHomePicks().slice(0, demo ? 2 : 3);
       </div>
     </section>
     <div class="container more">
-      {!ready && (
+      {!hasData && (
         <section aria-labelledby="source-heading">
           <div class="section-head">
             <h2 id="source-heading">{t('Skill sources', '技能来源')}</h2>

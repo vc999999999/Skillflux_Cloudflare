@@ -1,0 +1,1 @@
+{"task_id":"public-check-01","template_id":"self-test-xlsx","input":"inputs/exercise.json","grader":"graders/check.py","prompt":"Replace only Route!B4 with a live total of the two legs in input.xlsx. Save fixed.xlsx."}

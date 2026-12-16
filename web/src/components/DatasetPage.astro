@@ -17,7 +17,7 @@ const { catalog } = getTrainingCatalog();
 const published = catalog.datasets.filter(item => item.status === 'published');
 const title = t('Skill training packs for small models', '小模型能力训练包');
 const description = published.length
-  ? t('Find a task, match your base model revision and check which skills the model can use after training.', '按任务和基座模型版本查找训练包，核对训练后已验证的能力。')
+  ? t('Search by task or model. Preview tool calls, download cases and check the evidence and license for each version.', '按任务或模型查找数据集，预览工具调用、下载案例，核对各版本的验证范围和许可。')
   : t('Explore how small models learn to use tools and correct errors. Search for related Skill reports and sources.', '了解小模型如何学习调用工具和修正错误，搜索相关 Skill 报告与来源。');
 const jsonLd = [
   {

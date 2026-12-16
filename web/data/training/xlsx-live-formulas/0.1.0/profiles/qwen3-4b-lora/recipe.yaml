@@ -1,0 +1,10 @@
+method: lora
+parameters:
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  epochs: 3
+  lr: 0.0002
+  gradient_accumulation: 4
+  batch_size: 1
+  seed: 42

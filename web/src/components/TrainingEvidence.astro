@@ -22,7 +22,7 @@ const statements = {
 ---
 <div data-profile-section={profile.profile_id} hidden={profile.profile_id !== release.entry.default_profile_id}>
   <header>
-    <h2><Icon name="chart" />{t('Student results', '学生模型实测效果')}</h2>
+    <h2><Icon name="chart" />{profile.evidence_level === 'load_verified' ? t('Data loading check', '数据加载检查') : t('Student results', '学生模型实测效果')}</h2>
     <p class="subject"><strong>{profile.base_model}</strong> <code>@{profile.revision}</code> · {profile.method} · {profile.config.chat_template}</p>
   </header>
   {m && independent ? <>

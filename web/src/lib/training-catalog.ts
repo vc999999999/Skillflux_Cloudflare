@@ -5,6 +5,7 @@ import { requireValid, checkUnique, parsePublic, checkIndependentInput, checkPub
 import { getReleaseBundle, resolveDefaultReleaseDir, sha256Text } from './releases';
 import { profileAvailability, trainingOverview } from './training-availability';
 import { validateSamples } from './training-samples';
+import { workbookCases } from './workbook-cases';
 import {
   trainingSchemas as schema, type CatalogEntry, type TrainingEntry,
   type TrainingManifest, type TrainingProfile, type TrainingRelease,
@@ -162,7 +163,7 @@ function loadRelease(dir: string, item: Exclude<RegistryItem, {status: 'withdraw
     page_url: 'https://skillflux.app/datasets/' + folder, manifest_url: url + 'manifest.json', manifest_sha256,
     ...(archive ? { archive } : {}),
   };
-  return { entry, profiles, manifest, quality, examples, relations, card };
+  return { entry, profiles, manifest, quality, examples, relations, card, workbooks: workbookCases(manifest, local) };
 }
 
 /** Only registered, approved bytes are reachable. A missing registry is a hard failure. */

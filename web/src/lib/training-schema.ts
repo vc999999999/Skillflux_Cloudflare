@@ -140,6 +140,7 @@ export type TrainingExample = {
 };
 export type TrainingRelease = {
   entry: TrainingEntry;
+  workbooks?: ReturnType<typeof import('./workbook-cases').workbookCases>;
   manifest: TrainingManifest;
   profiles: TrainingProfile[];
   quality: z.infer<typeof TrainingQualitySchema>;

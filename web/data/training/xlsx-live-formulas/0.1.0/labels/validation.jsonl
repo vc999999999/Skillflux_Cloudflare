@@ -1,0 +1,5 @@
+{"sample_id":"sf-b001-053","target_message_indices":[2],"target_call_ids":["call_d9bf7695246e4f659b4fab3ab58293d0"],"excluded_calls":[],"terminal_supervised":false}
+{"sample_id":"sf-b002-008","target_message_indices":[2,4],"target_call_ids":["call_9928687831a4487abd6c7e1f1a7e2425","call_6cceac92ef014ae78747e31f7527897e"],"excluded_calls":[],"terminal_supervised":false}
+{"sample_id":"sf-b002-009","target_message_indices":[2],"target_call_ids":["call_6d80bdb020b54fb3aea443a9d0b34d79"],"excluded_calls":[],"terminal_supervised":false}
+{"sample_id":"sf-b002-012","target_message_indices":[2,4],"target_call_ids":["call_7812ab20769b41caa41d1f3dcd169959","call_642824d977e645008fbfb51b085ebdca"],"excluded_calls":[],"terminal_supervised":false}
+{"sample_id":"sf-b002-014","target_message_indices":[2,4],"target_call_ids":["call_9036e466b003478aa1688691170df10f","call_9143ec832eea4fe8a6c2cb9295003ee6"],"excluded_calls":[],"terminal_supervised":false}

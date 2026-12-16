@@ -1,5 +1,17 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-15T07:10:59Z",
-  "datasets": []
+  "generated_at": "2026-12-16T09:33:49Z",
+  "datasets": [
+    {
+      "slug": "xlsx-live-formulas",
+      "version": "0.1.0",
+      "review_status": "approved",
+      "review_ref": "xlsx-030-xlsx-live-formulas-c301c67e56a6",
+      "public_scope": "public",
+      "status": "published",
+      "manifest_sha256": "b1c0b4d2d8e5ecc41dd93d2aceeb3e7b0c333a214226111225ff6669f7751dbe",
+      "distribution_authorized": true,
+      "valid_until": "2027-12-16T09:33:49Z"
+    }
+  ]
 }
